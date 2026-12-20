@@ -290,6 +290,19 @@ export function renderHomePage(container: HTMLElement): () => void {
     </section>
   `;
 
+  const heroHeader = container.querySelector<HTMLElement>('.hero-header');
+  const headerSlot = container.parentElement?.querySelector<HTMLDivElement>('#site-header-slot');
+  if (!heroHeader || !headerSlot) {
+    throw new Error('Home hero header slot not found');
+  }
+  headerSlot.append(heroHeader);
+
+  const syncHeroHeader = () => {
+    heroHeader.classList.toggle('is-compact', window.scrollY > 24);
+  };
+  window.addEventListener('scroll', syncHeroHeader, { passive: true });
+  syncHeroHeader();
+
   // Hero background video + pointer lighting (preserved exact behavior)
   const heroEl = container.querySelector<HTMLElement>('#hero')!;
   const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -493,6 +506,8 @@ export function renderHomePage(container: HTMLElement): () => void {
   return () => {
     disposed = true;
     unsub();
+    window.removeEventListener('scroll', syncHeroHeader);
+    heroHeader.remove();
     heroEl.removeEventListener('pointermove', onPointerMove);
     container.removeEventListener('click', onClick);
     container.removeEventListener('change', onChange);

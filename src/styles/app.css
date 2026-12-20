@@ -38,6 +38,7 @@
   align-items: center;
   gap: 7px;
   padding: 7px 12px;
+  min-height: 40px;
   border-radius: 999px;
   background: rgba(16, 17, 19, 0.78);
   border: 1px solid var(--border-subtle);
@@ -83,9 +84,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 8px;
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
   background: rgba(16, 17, 19, 0.78);
   border: 1px solid var(--border-subtle);
   color: var(--warm-white);
@@ -2984,6 +2985,11 @@
   .sample-code-chip:hover {
     border-color: var(--border-strong);
     color: var(--warm-white);
+  }
+
+  .header-location-pill:hover,
+  .header-cart-btn:hover {
+    transform: translateY(-1px);
   }
 
   .btn-primary:hover {
