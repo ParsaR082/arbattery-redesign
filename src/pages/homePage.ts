@@ -9,7 +9,7 @@ import {
   getDealerMapLinks,
   toPersianDigits,
 } from '../utils/persian';
-import { renderProductCard } from '../components/productCard';
+import { renderHomeProductCard } from '../components/productCard';
 import { openLocationModal, renderNavLinks, triggerBrowserGps } from '../components/shell';
 import { showToast } from '../components/toast';
 
@@ -251,14 +251,16 @@ export function renderHomePage(container: HTMLElement): () => void {
             <h2 class="section-title" id="home-catalog-title">پیشنهادهای آماده ارسال</h2>
             <p class="section-lead" id="home-catalog-sub"></p>
           </div>
-          <a href="/products" class="btn btn-secondary btn-sm">
-            مشاهده همه محصولات
-            ${icons.arrowLeft({ size: 15 })}
-          </a>
         </div>
 
         <div class="catalog-grid home-featured-grid" id="home-products-grid">
           <div class="page-loading">در حال دریافت موجودی زنده از پایگاه داده...</div>
+        </div>
+        <div class="home-products-action">
+          <a href="/products" class="btn btn-secondary">
+            مشاهده تمامی محصولات
+            ${icons.arrowLeft({ size: 16 })}
+          </a>
         </div>
       </div>
     </section>
@@ -370,6 +372,28 @@ export function renderHomePage(container: HTMLElement): () => void {
     heroEl.addEventListener('pointermove', onPointerMove, { passive: true });
   }
 
+  const onMagneticPointerMove = (event: PointerEvent) => {
+    if (prefersReducedMotion || !supportsHover || event.pointerType !== 'mouse') return;
+    if (!(event.target instanceof Element)) return;
+    const button = event.target.closest<HTMLButtonElement>('[data-magnetic]');
+    if (!button) return;
+
+    const rect = button.getBoundingClientRect();
+    const maxOffset = 6;
+    const x = Math.max(-maxOffset, Math.min(maxOffset, (event.clientX - (rect.left + rect.width / 2)) * 0.12));
+    const y = Math.max(-maxOffset, Math.min(maxOffset, (event.clientY - (rect.top + rect.height / 2)) * 0.12));
+    button.style.setProperty('--magnetic-x', `${x.toFixed(2)}px`);
+    button.style.setProperty('--magnetic-y', `${y.toFixed(2)}px`);
+  };
+
+  const onMagneticPointerOut = (event: PointerEvent) => {
+    if (event.pointerType !== 'mouse' || !(event.target instanceof Element)) return;
+    const button = event.target.closest<HTMLButtonElement>('[data-magnetic]');
+    if (!button || (event.relatedTarget instanceof Node && button.contains(event.relatedTarget))) return;
+    button.style.setProperty('--magnetic-x', '0px');
+    button.style.setProperty('--magnetic-y', '0px');
+  };
+
   function renderLocationDependent(): void {
     if (disposed) return;
     const s = getState();
@@ -480,10 +504,10 @@ export function renderHomePage(container: HTMLElement): () => void {
       makesCache = vehRes.makes;
       modelsCache = vehRes.models;
 
-      const featured = productsCache.slice(0, 6);
+      const featured = productsCache.slice(0, 3);
       const grid = container.querySelector<HTMLDivElement>('#home-products-grid');
       if (grid) {
-        grid.innerHTML = featured.map(renderProductCard).join('');
+        grid.innerHTML = featured.map(renderHomeProductCard).join('');
       }
       renderFinderSelects();
       renderLocationDependent();
@@ -540,6 +564,11 @@ export function renderHomePage(container: HTMLElement): () => void {
 
   container.addEventListener('click', onClick);
   container.addEventListener('change', onChange);
+  if (supportsHover && !prefersReducedMotion) {
+    container.addEventListener('pointermove', onMagneticPointerMove, { passive: true });
+    container.addEventListener('pointerover', onMagneticPointerMove, { passive: true });
+    container.addEventListener('pointerout', onMagneticPointerOut);
+  }
 
   const unsub = subscribe((_, reason) => {
     if (reason === 'location' || reason === 'dealer' || reason === 'bootstrap') {
@@ -564,5 +593,8 @@ export function renderHomePage(container: HTMLElement): () => void {
     heroEl.removeEventListener('pointermove', onPointerMove);
     container.removeEventListener('click', onClick);
     container.removeEventListener('change', onChange);
+    container.removeEventListener('pointermove', onMagneticPointerMove);
+    container.removeEventListener('pointerover', onMagneticPointerMove);
+    container.removeEventListener('pointerout', onMagneticPointerOut);
   };
 }
