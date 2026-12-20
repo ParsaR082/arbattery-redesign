@@ -4,6 +4,7 @@ import batterySideImg from '../assets/turbomax-side.png';
 import logoImg from '../assets/azar-battery-logo.png';
 import heroBgImg from '../assets/hero-studio-bg.jpg';
 import heroBgVideo from '../assets/hero-studio-bg.mp4';
+import homeContentBgVideo from '../assets/home-content-background.mp4';
 import type { Product } from '../types';
 
 export const ASSETS = {
@@ -13,6 +14,7 @@ export const ASSETS = {
   logoImg,
   heroBgImg,
   heroBgVideo,
+  homeContentBgVideo,
 };
 
 export function getProductImage(variant: Product['imageVariant']): string {

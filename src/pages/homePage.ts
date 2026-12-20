@@ -172,6 +172,22 @@ export function renderHomePage(container: HTMLElement): () => void {
       </footer>
     </section>
 
+    <div class="home-after-hero">
+      <div class="home-after-hero-backdrop" aria-hidden="true">
+        <video
+          class="home-after-hero-video"
+          id="home-content-bg-video"
+          muted
+          loop
+          playsinline
+          preload="metadata"
+        >
+          <source src="${ASSETS.homeContentBgVideo}" type="video/mp4" />
+        </video>
+        <div class="home-after-hero-shade"></div>
+      </div>
+      <div class="home-after-hero-content">
+
     <!-- ==================== LIVE LOCATION BAR ==================== -->
     <div class="location-strip" id="home-location-bar">
       <div class="location-strip-inner">
@@ -288,6 +304,8 @@ export function renderHomePage(container: HTMLElement): () => void {
         </div>
       </div>
     </section>
+      </div>
+    </div>
   `;
 
   const heroHeader = container.querySelector<HTMLElement>('.hero-header');
@@ -310,6 +328,36 @@ export function renderHomePage(container: HTMLElement): () => void {
   const bgVideo = container.querySelector<HTMLVideoElement>('#hero-bg-video');
   if (bgVideo && prefersReducedMotion) bgVideo.pause();
   else if (bgVideo) bgVideo.play().catch(() => {});
+
+  const homeContentVideo = container.querySelector<HTMLVideoElement>('#home-content-bg-video');
+  const homeAfterHero = container.querySelector<HTMLElement>('.home-after-hero');
+  let isHomeBackgroundActive = false;
+  let syncHomeContentVideo: (() => void) | null = null;
+  if (homeContentVideo && homeAfterHero) {
+    syncHomeContentVideo = () => {
+      const shouldBeActive =
+        heroEl.getBoundingClientRect().bottom <= 0 &&
+        homeAfterHero.getBoundingClientRect().bottom > 0;
+      if (shouldBeActive === isHomeBackgroundActive) return;
+
+      isHomeBackgroundActive = shouldBeActive;
+      homeAfterHero.classList.toggle('is-background-active', shouldBeActive);
+      if (!shouldBeActive || prefersReducedMotion) {
+        homeContentVideo.pause();
+        return;
+      }
+
+      void homeContentVideo.play().catch((error: unknown) => {
+        if (!(error instanceof DOMException && error.name === 'NotAllowedError')) {
+          console.error('Unable to play the homepage background video', error);
+        }
+      });
+    };
+
+    window.addEventListener('scroll', syncHomeContentVideo, { passive: true });
+    window.addEventListener('resize', syncHomeContentVideo);
+    syncHomeContentVideo();
+  }
 
   const onPointerMove = (event: PointerEvent) => {
     const rect = heroEl.getBoundingClientRect();
@@ -507,6 +555,11 @@ export function renderHomePage(container: HTMLElement): () => void {
     disposed = true;
     unsub();
     window.removeEventListener('scroll', syncHeroHeader);
+    if (syncHomeContentVideo) {
+      window.removeEventListener('scroll', syncHomeContentVideo);
+      window.removeEventListener('resize', syncHomeContentVideo);
+    }
+    homeContentVideo?.pause();
     heroHeader.remove();
     heroEl.removeEventListener('pointermove', onPointerMove);
     container.removeEventListener('click', onClick);

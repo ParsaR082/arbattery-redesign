@@ -166,6 +166,54 @@
   background: var(--bg-obsidian);
 }
 
+.home-after-hero {
+  position: relative;
+  isolation: isolate;
+}
+
+.home-after-hero-backdrop {
+  position: fixed;
+  top: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100svh;
+  overflow: hidden;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.home-after-hero.is-background-active .home-after-hero-backdrop {
+  visibility: visible;
+}
+
+.home-after-hero-video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+
+.home-after-hero-shade {
+  position: absolute;
+  inset: 0;
+  background: rgba(3, 5, 8, 0.84);
+}
+
+.home-after-hero-content {
+  position: relative;
+  z-index: 1;
+}
+
+.home-after-hero .location-strip {
+  background: rgba(9, 10, 11, 0.72);
+}
+
+.home-after-hero .page-section,
+.home-after-hero .page-section.is-obsidian {
+  background: transparent;
+}
+
 .section-inner {
   width: 100%;
   max-width: 1360px;
