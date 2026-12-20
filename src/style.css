@@ -1,0 +1,1440 @@
+:root {
+  --bg-deep: #050505;
+  --bg-obsidian: #0b0b0c;
+  --bg-panel: #101113;
+  --bg-graphite: #18191b;
+  --bg-elevated: #1f2124;
+  --power-red: #e52b2b;
+  --power-red-hover: #f03535;
+  --power-red-soft: rgba(229, 43, 43, 0.14);
+  --warm-white: #f4f2ed;
+  --steel-gray: #929292;
+  --muted-silver: #b8b5ae;
+  --status-open: #22c55e;
+  --status-warn: #f59e0b;
+  --border-subtle: rgba(244, 242, 237, 0.12);
+  --border-strong: rgba(244, 242, 237, 0.28);
+  --border-red: rgba(229, 43, 43, 0.58);
+
+  --ease-cinematic: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-sweep: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+
+  --pointer-x: 50%;
+  --pointer-y: 48%;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  scroll-behavior: smooth;
+  scrollbar-color: #2b2d31 var(--bg-deep);
+  scrollbar-width: thin;
+}
+
+html,
+body {
+  width: 100%;
+  min-height: 100%;
+  background-color: var(--bg-deep);
+  color: var(--warm-white);
+  font-family: 'Vazirmatn', system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+  caret-color: var(--power-red);
+}
+
+::selection {
+  background-color: rgba(229, 43, 43, 0.35);
+  color: var(--warm-white);
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg-deep);
+}
+
+::-webkit-scrollbar-thumb {
+  background: #2b2d31;
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #3f4248;
+}
+
+button,
+a {
+  font-family: inherit;
+  color: inherit;
+  text-underline-offset: 4px;
+}
+
+:focus-visible {
+  outline: 2px solid var(--power-red);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+/* ==========================================================================
+   HERO SHELL & STUDIO ENVIRONMENT
+   ========================================================================== */
+
+.hero {
+  position: relative;
+  width: 100%;
+  min-height: 100svh;
+  height: 100svh;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background-color: var(--bg-deep);
+  overflow: hidden;
+  isolation: isolate;
+}
+
+/* Industrial studio photo backdrop (emerges from initial darkness) */
+.studio-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  animation: studioBackdropReveal 1.3s var(--ease-cinematic) 0.1s forwards;
+}
+
+.studio-bg-img,
+.studio-bg-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center center;
+  display: block;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+/* Balanced dark vignette so foreground typography & battery stay dominant */
+.studio-vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    linear-gradient(
+      to bottom,
+      rgba(5, 5, 5, 0.82) 0%,
+      rgba(5, 5, 5, 0.56) 24%,
+      rgba(5, 5, 5, 0.24) 52%,
+      rgba(5, 5, 5, 0.72) 86%,
+      rgba(5, 5, 5, 0.94) 100%
+    ),
+    radial-gradient(
+      ellipse 78% 72% at 50% 54%,
+      rgba(5, 5, 5, 0.08) 0%,
+      rgba(5, 5, 5, 0.58) 100%
+    );
+}
+
+/* Subtle film grain to eliminate dark gradient banding */
+.studio-grain {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0.03;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Pointer-reactive studio key light */
+.studio-pointer-light {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: radial-gradient(
+    circle 420px at var(--pointer-x) var(--pointer-y),
+    rgba(229, 43, 43, 0.065) 0%,
+    rgba(244, 242, 237, 0.025) 32%,
+    transparent 70%
+  );
+  transition: opacity 0.4s ease;
+}
+
+/* ==========================================================================
+   HEADER (PHASE 05)
+   ========================================================================== */
+
+.hero-header {
+  position: relative;
+  z-index: 20;
+  width: 100%;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: clamp(16px, 2.2vh, 26px) clamp(20px, 4vw, 56px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  opacity: 0;
+  transform: translateY(-8px);
+  animation: fadeSlideDown 0.75s var(--ease-cinematic) 2.45s forwards;
+}
+
+.brand-link {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  flex-shrink: 0;
+  transition: opacity 0.25s ease;
+}
+
+.brand-link:hover {
+  opacity: 0.88;
+}
+
+.brand-logo {
+  display: block;
+  height: clamp(28px, 3.8vh, 38px);
+  width: auto;
+  object-fit: contain;
+}
+
+.nav-desktop {
+  display: flex;
+  align-items: center;
+  gap: clamp(22px, 2.6vw, 40px);
+}
+
+.nav-link {
+  position: relative;
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 6px 2px;
+  font-size: 0.9rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--steel-gray);
+  transition: color 0.25s ease;
+}
+
+.nav-link::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background-color: var(--power-red);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.3s var(--ease-cinematic);
+}
+
+.nav-link:hover,
+.nav-link:focus-visible {
+  color: var(--warm-white);
+}
+
+.nav-link:hover::after,
+.nav-link:focus-visible::after {
+  transform: scaleX(1);
+  transform-origin: right center;
+}
+
+.menu-toggle {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  background: rgba(24, 25, 27, 0.7);
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+  cursor: pointer;
+  transition: border-color 0.25s ease, background-color 0.25s ease;
+}
+
+.menu-toggle:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-graphite);
+}
+
+.menu-icon {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  width: 18px;
+  height: 18px;
+}
+
+.menu-icon span {
+  display: block;
+  width: 100%;
+  height: 1.5px;
+  background-color: var(--warm-white);
+  transition: transform 0.28s var(--ease-cinematic), opacity 0.2s ease;
+}
+
+.menu-toggle[aria-expanded='true'] .menu-icon span:first-child {
+  transform: translateY(3.25px) rotate(45deg);
+}
+
+.menu-toggle[aria-expanded='true'] .menu-icon span:last-child {
+  transform: translateY(-3.25px) rotate(-45deg);
+}
+
+/* Mobile Nav Drawer */
+.mobile-drawer {
+  position: fixed;
+  inset: 0;
+  z-index: 18;
+  background: rgba(5, 5, 5, 0.94);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 88px 28px 40px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s var(--ease-cinematic);
+}
+
+.mobile-drawer.is-open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.mobile-drawer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mobile-nav-link {
+  background: none;
+  border: none;
+  border-bottom: 1px solid rgba(244, 242, 237, 0.08);
+  padding: 18px 4px;
+  text-align: right;
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--warm-white);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  transition: color 0.2s ease, padding-right 0.25s var(--ease-cinematic);
+}
+
+.mobile-nav-link:hover {
+  color: var(--power-red);
+  padding-right: 10px;
+}
+
+.mobile-nav-link-arrow {
+  font-size: 1rem;
+  color: var(--steel-gray);
+}
+
+/* ==========================================================================
+   MAIN HERO STAGE
+   ========================================================================== */
+
+.hero-stage {
+  position: relative;
+  z-index: 10;
+  flex: 1;
+  width: 100%;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: clamp(28px, 6vh, 72px) clamp(20px, 4vw, 56px) 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(10px, 1.8vh, 22px);
+}
+
+/* Centerpiece: Flanking Logo-Styled Headline + Centered Battery */
+.hero-centerpiece {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(12px, 2.2vw, 36px);
+}
+
+/* Headline (Phase 04) */
+.hero-headline-wrap {
+  display: contents;
+  margin: 0;
+}
+
+.headline-flank {
+  font-family: 'Lalezar', 'Vazirmatn', system-ui, sans-serif;
+  font-weight: 400;
+  font-size: clamp(2rem, 3.5vw, 3.6rem);
+  line-height: 1.15;
+  letter-spacing: 0;
+  white-space: nowrap;
+  z-index: 12;
+  color: var(--warm-white);
+  text-shadow: 0 10px 26px rgba(0, 0, 0, 0.9);
+  opacity: 0;
+  transform: translateY(16px) skewX(-6deg);
+  animation: flankReveal 0.85s var(--ease-cinematic) 2.2s forwards;
+}
+
+.flank-right {
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: end;
+  text-align: left;
+}
+
+.flank-left {
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: start;
+  text-align: right;
+}
+
+.headline-flank .accent-red {
+  color: var(--power-red);
+  text-shadow:
+    0 10px 26px rgba(0, 0, 0, 0.9),
+    0 0 22px rgba(229, 43, 43, 0.45);
+}
+
+/* Keeps "تی" ligature intact while coloring "قدرت" red and trailing "ی" white */
+.headline-flank .ghodrat-split {
+  background: linear-gradient(
+    to left,
+    var(--power-red) 0%,
+    var(--power-red) 74%,
+    var(--warm-white) 74.5%,
+    var(--warm-white) 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  text-shadow: none;
+  filter: drop-shadow(0 10px 20px rgba(0, 0, 0, 0.85));
+}
+
+/* ==========================================================================
+   PRODUCT STAGE (CINEMATIC 3D REVEAL & STUDIO LIGHTING)
+   ========================================================================== */
+
+.product-stage {
+  grid-column: 2;
+  grid-row: 1;
+  position: relative;
+  width: clamp(320px, 36vw, 520px);
+  height: clamp(310px, 50vh, 520px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 11;
+}
+
+/* Phase 01: Atmospheric Studio Glow behind battery (oversized so edges never clip) */
+.studio-rim-light {
+  position: absolute;
+  width: 185%;
+  height: 185%;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -48%);
+  pointer-events: none;
+  z-index: 1;
+  background:
+    radial-gradient(
+      circle at 62% 49%,
+      rgba(229, 43, 43, 0.22) 0%,
+      rgba(229, 43, 43, 0.07) 26%,
+      transparent 52%
+    ),
+    radial-gradient(
+      circle at 38% 46%,
+      rgba(244, 242, 237, 0.045) 0%,
+      transparent 45%
+    );
+  opacity: 0;
+  animation: rimLightReveal 1.3s var(--ease-cinematic) 0.05s forwards;
+}
+
+/* Moving Red Rim Light that orbits behind the battery (oversized, zero edge clipping) */
+.studio-rim-orbit {
+  position: absolute;
+  width: 185%;
+  height: 185%;
+  top: 50%;
+  left: 50%;
+  transform: translate(-64%, -50%) scale(0.94);
+  pointer-events: none;
+  z-index: 2;
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(229, 43, 43, 0.24) 0%,
+    rgba(229, 43, 43, 0.08) 24%,
+    transparent 48%
+  );
+  opacity: 0;
+  animation:
+    rimOrbitReveal 2.2s var(--ease-cinematic) 0.15s forwards,
+    rimOrbitIdle 9s ease-in-out 2.5s infinite alternate;
+}
+
+/* Phase 01 Pre-Reveal Anticipation Light Sweep across full hero stage */
+.pre-reveal-sweep {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.pre-reveal-sweep::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -90%;
+  width: 90%;
+  background: linear-gradient(
+    112deg,
+    transparent 15%,
+    rgba(229, 43, 43, 0.05) 36%,
+    rgba(229, 43, 43, 0.16) 50%,
+    rgba(229, 43, 43, 0.05) 64%,
+    transparent 85%
+  );
+  transform: translateX(0);
+  opacity: 0;
+  animation: preRevealSweep 1.15s var(--ease-sweep) 0.08s forwards;
+}
+
+/* Grounded Contact Shadow (tightens as heavy battery lands) */
+.product-shadow {
+  position: absolute;
+  bottom: 9%;
+  left: 50%;
+  transform: translateX(-50%) scaleX(1.16);
+  width: 72%;
+  height: 32px;
+  z-index: 2;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(0, 0, 0, 0.96) 0%,
+    rgba(0, 0, 0, 0.72) 46%,
+    transparent 76%
+  );
+  opacity: 0;
+  animation: shadowReveal 1.45s var(--ease-cinematic) 0.55s forwards;
+}
+
+/* Subtle Reflective Ground Plane */
+.product-reflection {
+  position: absolute;
+  bottom: -16%;
+  left: 50%;
+  transform: translateX(-50%) scaleY(-1);
+  width: 68%;
+  height: 32%;
+  z-index: 1;
+  pointer-events: none;
+  opacity: 0;
+  overflow: hidden;
+  filter: blur(2.5px);
+  mask-image: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.52) 0%,
+    rgba(0, 0, 0, 0.14) 36%,
+    transparent 70%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.52) 0%,
+    rgba(0, 0, 0, 0.14) 36%,
+    transparent 70%
+  );
+  animation: reflectionReveal 1.2s var(--ease-cinematic) 0.9s forwards;
+}
+
+.product-reflection img {
+  width: 100%;
+  height: auto;
+  display: block;
+  object-fit: contain;
+  object-position: bottom center;
+  opacity: 0.75;
+}
+
+/* Phase 01–02: Macro Front-View Zoom -> Smooth 3D Turn into 3/4 Hero View */
+.product-front-layer {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  z-index: 5;
+  isolation: isolate;
+  height: 100%;
+  aspect-ratio: 1 / 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  opacity: 0;
+  transform: perspective(1200px) rotateY(0deg) translate3d(0, 18px, 0) scale(2.15);
+  transform-origin: center 52%;
+  will-change: transform, opacity;
+  animation:
+    frontOpacity 1.8s cubic-bezier(0.25, 0.1, 0.25, 1) 0.05s forwards,
+    frontMotion 1.1s cubic-bezier(0.16, 1, 0.3, 1) 0.85s forwards;
+}
+
+.front-sweep {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  overflow: hidden;
+  mix-blend-mode: screen;
+  mask-image: var(--front-mask);
+  mask-size: contain;
+  mask-position: center;
+  mask-repeat: no-repeat;
+  -webkit-mask-image: var(--front-mask);
+  -webkit-mask-size: contain;
+  -webkit-mask-position: center;
+  -webkit-mask-repeat: no-repeat;
+}
+
+.front-sweep::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -120%;
+  width: 120%;
+  background: linear-gradient(
+    112deg,
+    transparent 18%,
+    rgba(229, 43, 43, 0.06) 38%,
+    rgba(229, 43, 43, 0.22) 49%,
+    rgba(244, 242, 237, 0.12) 53%,
+    rgba(229, 43, 43, 0.05) 64%,
+    transparent 82%
+  );
+  transform: translateX(0);
+  opacity: 0;
+  animation: lightSweep 1.05s var(--ease-sweep) 0.18s forwards;
+}
+
+/* Phase 02–03: 3/4 Hero View Continuous Smooth Glide & Settle -> Subtle Idle */
+.product-frame {
+  position: relative;
+  z-index: 4;
+  isolation: isolate;
+  height: 100%;
+  aspect-ratio: 1 / 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transform: perspective(1200px) rotateY(10deg) translate3d(0, 8px, 0) scale(1.38);
+  transform-origin: center 58%;
+  will-change: transform, opacity;
+  animation:
+    heroProductOpacity 0.65s cubic-bezier(0.25, 0.1, 0.25, 1) 1.2s forwards,
+    heroProductMotion 1.55s cubic-bezier(0.16, 1, 0.3, 1) 1.2s forwards,
+    productIdleMotion 8.5s ease-in-out 2.95s infinite alternate;
+}
+
+.product-image {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  user-select: none;
+  -webkit-user-drag: none;
+  transition: transform 0.55s var(--ease-cinematic);
+}
+
+.product-stage:hover .product-image {
+  transform: scale(1.015) translateY(-2px);
+}
+
+/* Controlled Highlights on Battery Terminals & Upper Edges (alpha-masked to battery) */
+.terminal-highlights {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  mask-image: var(--battery-mask);
+  mask-size: contain;
+  mask-position: center;
+  mask-repeat: no-repeat;
+  -webkit-mask-image: var(--battery-mask);
+  -webkit-mask-size: contain;
+  -webkit-mask-position: center;
+  -webkit-mask-repeat: no-repeat;
+  background:
+    radial-gradient(
+      circle 54px at 22% 33%,
+      rgba(229, 43, 43, 0.24) 0%,
+      transparent 72%
+    ),
+    radial-gradient(
+      circle 52px at 72% 35%,
+      rgba(120, 175, 255, 0.18) 0%,
+      transparent 72%
+    ),
+    radial-gradient(
+      ellipse 34% 28% at 78% 58%,
+      rgba(229, 43, 43, 0.16) 0%,
+      transparent 75%
+    );
+  opacity: 0;
+  animation:
+    terminalGlowReveal 1.4s var(--ease-cinematic) 0.95s forwards,
+    terminalGlowIdle 7.5s ease-in-out 2.5s infinite alternate;
+}
+
+/* Phase 03: Specular Surface Light Sweep (masked strictly to battery PNG alpha) */
+.product-sweep {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  overflow: hidden;
+  mix-blend-mode: screen;
+  mask-image: var(--battery-mask);
+  mask-size: contain;
+  mask-position: center;
+  mask-repeat: no-repeat;
+  -webkit-mask-image: var(--battery-mask);
+  -webkit-mask-size: contain;
+  -webkit-mask-position: center;
+  -webkit-mask-repeat: no-repeat;
+}
+
+.product-sweep::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -120%;
+  width: 120%;
+  background: linear-gradient(
+    112deg,
+    transparent 18%,
+    rgba(229, 43, 43, 0.05) 38%,
+    rgba(229, 43, 43, 0.16) 49%,
+    rgba(244, 242, 237, 0.09) 53%,
+    rgba(229, 43, 43, 0.04) 64%,
+    transparent 82%
+  );
+  transform: translateX(0);
+  opacity: 0;
+  animation: lightSweep 1.25s var(--ease-sweep) 1.65s forwards;
+}
+
+/* ==========================================================================
+   PERSIAN COPY & CTAs (PHASE 05)
+   ========================================================================== */
+
+.hero-lower {
+  position: relative;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(14px, 2vh, 22px);
+  text-align: center;
+  opacity: 0;
+  transform: translateY(12px);
+  animation: fadeSlideUp 0.75s var(--ease-cinematic) 2.4s forwards;
+}
+
+.hero-persian-copy {
+  font-family: 'Vazirmatn', system-ui, sans-serif;
+  font-size: clamp(0.95rem, 1.3vw, 1.15rem);
+  font-weight: 500;
+  line-height: 1.7;
+  letter-spacing: 0;
+  color: var(--muted-silver);
+}
+
+.hero-ctas {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.cta-btn {
+  font-family: 'Vazirmatn', system-ui, sans-serif;
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1;
+  padding: 15px 28px;
+  border-radius: 3px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-decoration: none;
+  transition:
+    transform 0.25s var(--ease-cinematic),
+    background-color 0.25s ease,
+    border-color 0.25s ease,
+    box-shadow 0.25s ease;
+}
+
+.cta-btn:active {
+  transform: translateY(0) scale(0.99);
+}
+
+.cta-primary {
+  background-color: var(--power-red);
+  color: var(--warm-white);
+  border: 1px solid var(--power-red);
+  box-shadow:
+    0 10px 28px -8px rgba(229, 43, 43, 0.52),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+.cta-primary:hover {
+  background-color: var(--power-red-hover);
+  border-color: var(--power-red-hover);
+  transform: translateY(-2px);
+  box-shadow:
+    0 14px 34px -6px rgba(229, 43, 43, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.cta-secondary {
+  background-color: rgba(24, 25, 27, 0.72);
+  color: var(--warm-white);
+  border: 1px solid var(--border-subtle);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.cta-secondary:hover {
+  background-color: var(--bg-graphite);
+  border-color: var(--border-strong);
+  transform: translateY(-2px);
+}
+
+/* ==========================================================================
+   SCROLL INDICATOR (PHASE 05)
+   ========================================================================== */
+
+.hero-footer {
+  position: relative;
+  z-index: 12;
+  padding-bottom: clamp(14px, 2.2vh, 24px);
+  display: flex;
+  justify-content: center;
+  opacity: 0;
+  animation: fadeOnly 0.7s var(--ease-cinematic) 2.15s forwards;
+}
+
+.scroll-indicator {
+  background: none;
+  border: none;
+  cursor: pointer;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+  color: var(--steel-gray);
+  transition: color 0.25s ease;
+}
+
+.scroll-indicator:hover {
+  color: var(--warm-white);
+}
+
+.scroll-label {
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.scroll-track {
+  position: relative;
+  width: 1px;
+  height: 26px;
+  background: rgba(244, 242, 237, 0.16);
+  overflow: hidden;
+}
+
+.scroll-pulse {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 10px;
+  background: var(--power-red);
+  animation: scrollPulse 2.1s var(--ease-cinematic) 2.2s infinite;
+}
+
+/* ==========================================================================
+   HERO-ONLY PLACEHOLDER MODAL / NOTICE
+   ========================================================================== */
+
+.notice-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(5, 5, 5, 0.8);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s var(--ease-cinematic);
+}
+
+.notice-backdrop.is-open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.notice-dialog {
+  width: 100%;
+  max-width: 440px;
+  background: var(--bg-obsidian);
+  border: 1px solid rgba(244, 242, 237, 0.14);
+  border-top: 2px solid var(--power-red);
+  border-radius: 4px;
+  padding: 26px 26px 22px;
+  box-shadow: 0 28px 64px rgba(0, 0, 0, 0.85);
+  transform: translateY(10px);
+  transition: transform 0.28s var(--ease-cinematic);
+}
+
+.notice-backdrop.is-open .notice-dialog {
+  transform: translateY(0);
+}
+
+.notice-eyebrow {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--power-red);
+  margin-bottom: 8px;
+}
+
+.notice-title {
+  font-size: 1.2rem;
+  font-weight: 600;
+  color: var(--warm-white);
+  margin-bottom: 10px;
+}
+
+.notice-title.is-rtl {
+  font-family: 'Vazirmatn', system-ui, sans-serif;
+}
+
+.notice-body {
+  font-size: 0.92rem;
+  line-height: 1.65;
+  color: var(--muted-silver);
+  margin-bottom: 20px;
+}
+
+.notice-body.is-rtl {
+  font-family: 'Vazirmatn', system-ui, sans-serif;
+}
+
+.notice-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.notice-close {
+  background: var(--bg-graphite);
+  color: var(--warm-white);
+  border: 1px solid var(--border-subtle);
+  border-radius: 3px;
+  padding: 9px 18px;
+  font-size: 0.8rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.notice-close:hover {
+  border-color: var(--border-strong);
+  background: #222427;
+}
+
+/* ==========================================================================
+   KEYFRAMES (5-PHASE CINEMATIC INTRO)
+   ========================================================================== */
+
+@keyframes rimLightReveal {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -48%) scale(0.88);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, -48%) scale(1);
+  }
+}
+
+@keyframes studioBackdropReveal {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes rimOrbitReveal {
+  0% {
+    opacity: 0;
+    transform: translate(-64%, -52%) scale(0.92);
+  }
+  40% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0.85;
+    transform: translate(-44%, -49%) scale(1);
+  }
+}
+
+@keyframes rimOrbitIdle {
+  0% {
+    transform: translate(-44%, -49%) scale(1);
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate(-54%, -51%) scale(1.04);
+    opacity: 0.65;
+  }
+}
+
+@keyframes preRevealSweep {
+  0% {
+    opacity: 0;
+    transform: translateX(0);
+  }
+  20% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(230%);
+  }
+}
+
+@keyframes frontOpacity {
+  0% {
+    opacity: 0;
+  }
+  22% {
+    opacity: 1;
+  }
+  65% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes frontMotion {
+  0% {
+    transform: perspective(1200px) rotateY(0deg) translate3d(0, 18px, 0) scale(2.15);
+  }
+  100% {
+    transform: perspective(1200px) rotateY(-14deg) translate3d(-10px, 4px, 0) scale(1.16);
+  }
+}
+
+@keyframes heroProductOpacity {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes heroProductMotion {
+  0% {
+    transform: perspective(1200px) rotateY(10deg) translate3d(0, 8px, 0) scale(1.38);
+  }
+  100% {
+    transform: perspective(1200px) rotateY(0deg) translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes productIdleMotion {
+  0% {
+    transform: perspective(1100px) rotateX(0deg) rotateY(0deg) translate3d(0, 0, 0);
+  }
+  100% {
+    transform: perspective(1100px) rotateX(0.4deg) rotateY(0.9deg)
+      translate3d(0, -2.5px, 0);
+  }
+}
+
+@keyframes terminalGlowReveal {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 0.85;
+  }
+}
+
+@keyframes terminalGlowIdle {
+  0% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0.55;
+  }
+}
+
+@keyframes shadowReveal {
+  0% {
+    opacity: 0;
+    transform: translateX(-50%) scaleX(1.16);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(-50%) scaleX(1);
+  }
+}
+
+@keyframes reflectionReveal {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 0.18;
+  }
+}
+
+@keyframes lightSweep {
+  0% {
+    opacity: 0;
+    transform: translateX(0);
+  }
+  20% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(210%);
+  }
+}
+
+@keyframes flankReveal {
+  0% {
+    opacity: 0;
+    transform: translateY(16px) skewX(-6deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) skewX(-6deg);
+  }
+}
+
+@keyframes fadeSlideDown {
+  0% {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fadeSlideUp {
+  0% {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fadeOnly {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes scrollPulse {
+  0% {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(280%);
+    opacity: 0;
+  }
+}
+
+/* ==========================================================================
+   RESPONSIVE COMPOSITIONS: TABLET & MOBILE
+   ========================================================================== */
+
+@media (max-width: 1024px) {
+  .hero {
+    height: auto;
+    min-height: 100svh;
+  }
+
+  .hero-stage {
+    padding-top: clamp(12px, 2vh, 24px);
+    padding-bottom: clamp(16px, 3vh, 28px);
+    gap: clamp(12px, 2vh, 20px);
+  }
+
+  .hero-centerpiece {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: clamp(10px, 1.8vh, 18px);
+  }
+
+  .hero-headline-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 2px;
+  }
+
+  .headline-flank {
+    font-size: clamp(1.9rem, 5.2vw, 2.75rem);
+  }
+
+  .product-stage {
+    width: min(100%, 580px);
+    height: clamp(290px, 46vh, 460px);
+  }
+}
+
+@media (max-width: 767px) {
+  .nav-desktop {
+    display: none;
+  }
+
+  .menu-toggle {
+    display: inline-flex;
+  }
+
+  .hero-header {
+    padding: 16px 20px;
+  }
+
+  .brand-logo {
+    height: 28px;
+  }
+
+  .hero-stage {
+    justify-content: space-evenly;
+    padding: 8px 16px 16px;
+    gap: 10px;
+  }
+
+  .headline-flank {
+    font-size: clamp(1.7rem, 7.6vw, 2.35rem);
+    line-height: 1.15;
+  }
+
+  .product-stage {
+    width: min(100%, 390px);
+    height: clamp(270px, 42vh, 360px);
+  }
+
+  .product-reflection {
+    bottom: -14%;
+    height: 28%;
+  }
+
+  .hero-lower {
+    width: 100%;
+    gap: 14px;
+  }
+
+  .hero-persian-copy {
+    font-size: 0.95rem;
+  }
+
+  .hero-ctas {
+    flex-direction: column;
+    width: 100%;
+    max-width: 320px;
+    gap: 10px;
+  }
+
+  .cta-btn {
+    width: 100%;
+    padding: 14px 20px;
+    font-size: 0.95rem;
+  }
+
+  .hero-footer {
+    padding-bottom: 14px;
+  }
+}
+
+/* Short landscape desktop screens (e.g. 1280x720) */
+@media (min-width: 1025px) and (max-height: 760px) {
+  .hero-header {
+    padding-top: 14px;
+    padding-bottom: 10px;
+  }
+
+  .hero-stage {
+    padding-top: clamp(18px, 4vh, 42px);
+  }
+
+  .headline-flank {
+    font-size: clamp(1.7rem, 2.9vw, 2.75rem);
+  }
+
+  .product-stage {
+    height: clamp(260px, 46vh, 380px);
+  }
+
+  .hero-lower {
+    gap: 12px;
+  }
+
+  .cta-btn {
+    padding: 13px 24px;
+  }
+
+  .hero-footer {
+    padding-bottom: 10px;
+  }
+}
+
+/* ==========================================================================
+   ACCESSIBILITY: REDUCED MOTION
+   ========================================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-backdrop,
+  .hero-header,
+  .headline-flank,
+  .studio-rim-light,
+  .studio-rim-orbit,
+  .product-shadow,
+  .product-reflection,
+  .product-frame,
+  .terminal-highlights,
+  .hero-lower,
+  .hero-footer {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
+  .headline-flank {
+    transform: skewX(-6deg) !important;
+  }
+
+  .product-shadow {
+    transform: translateX(-50%) !important;
+  }
+
+  .product-reflection {
+    opacity: 0.18 !important;
+    transform: translateX(-50%) scaleY(-1) !important;
+  }
+
+  .studio-rim-light {
+    transform: translate(-50%, -48%) !important;
+  }
+
+  .studio-rim-orbit {
+    opacity: 0.75 !important;
+    transform: translate(-42%, -49%) !important;
+  }
+
+  .terminal-highlights {
+    opacity: 0.7 !important;
+  }
+
+  .product-front-layer,
+  .front-sweep::before,
+  .pre-reveal-sweep::before,
+  .product-sweep::before,
+  .scroll-pulse {
+    animation: none !important;
+    opacity: 0 !important;
+  }
+
+  .product-front-layer {
+    display: none !important;
+  }
+
+  .cta-btn,
+  .product-frame,
+  .product-image {
+    transition: none !important;
+  }
+}
