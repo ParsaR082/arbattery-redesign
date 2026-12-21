@@ -1,5 +1,5 @@
 import type { Product } from '../types';
-import { getProductImage } from '../utils/assets';
+import { resolveProductImage } from '../utils/assets';
 import { icons } from '../utils/icons';
 import {
   escapeHtml,
@@ -7,47 +7,57 @@ import {
   formatPrice,
   toPersianDigits,
 } from '../utils/persian';
+import {
+  localizeBadge,
+  localizeBrandFa,
+  localizePolarity,
+  localizeProductName,
+  t,
+} from '../i18n';
 
 export function renderProductCard(product: Product): string {
   const stock = product.availableQty;
   const isLow = stock > 0 && stock <= 2;
+  const name = localizeProductName(product.nameFa);
+  const brandFa = localizeBrandFa(product.brandFa);
+  const polarity = localizePolarity(product.polarity);
   const stockLabel =
     stock <= 0
-      ? 'ناموجود در شعبه'
+      ? t('ناموجود در شعبه', 'غير متوفر في الفرع')
       : isLow
-        ? `موجودی محدود (${toPersianDigits(stock)})`
-        : `موجود (${toPersianDigits(stock)} عدد)`;
+        ? t(`موجودی محدود (${toPersianDigits(stock)})`, `مخزون محدود (${toPersianDigits(stock)})`)
+        : t(`موجود (${toPersianDigits(stock)} عدد)`, `متوفر (${toPersianDigits(stock)} قطعة)`);
 
   const alt = product.alternativeDealer;
 
   return `
     <article class="product-card" data-product-card="${escapeHtml(product.id)}">
       <div class="product-card-top">
-        <span class="product-brand-tag">${escapeHtml(product.brand)} · ${escapeHtml(product.brandFa)}</span>
+        <span class="product-brand-tag">${escapeHtml(product.brand)} · ${escapeHtml(brandFa)}</span>
         <span class="stock-pill tabular ${stock <= 0 ? 'is-out' : isLow ? 'is-low' : ''}">
           ${stockLabel}
         </span>
       </div>
 
-      <a href="/products/${escapeHtml(product.slug)}" class="product-card-media" aria-label="جزئیات ${escapeHtml(product.nameFa)}">
-        <img src="${getProductImage(product.imageVariant)}" alt="${escapeHtml(product.nameFa)}" loading="eager" decoding="async" />
+      <a href="/products/${escapeHtml(product.slug)}" class="product-card-media" aria-label="${t('جزئیات', 'تفاصيل')} ${escapeHtml(name)}">
+        <img src="${escapeHtml(resolveProductImage(product))}" alt="${escapeHtml(name)}" loading="lazy" decoding="async" />
       </a>
 
       <a href="/products/${escapeHtml(product.slug)}" class="product-card-name-link">
-        <h3 class="product-card-name">${escapeHtml(product.nameFa)}</h3>
+        <h3 class="product-card-name">${escapeHtml(name)}</h3>
       </a>
 
       <div class="product-card-specs tabular">
-        <span>${toPersianDigits(product.amperage)} آمپر</span>
-        <span>${toPersianDigits(product.voltage)} ولت</span>
-        <span>قطب ${escapeHtml(product.polarity)}</span>
-        <span>${toPersianDigits(product.warrantyMonths)} ماه گارانتی</span>
+        <span>${toPersianDigits(product.amperage)} ${t('آمپر', 'أمبير')}</span>
+        <span>${toPersianDigits(product.voltage)} ${t('ولت', 'فولت')}</span>
+        <span>${t('قطب', 'قطب')} ${escapeHtml(polarity)}</span>
+        <span>${toPersianDigits(product.warrantyMonths)} ${t('ماه گارانتی', 'شهراً ضمان')}</span>
       </div>
 
       <div class="product-card-pricing">
         <div class="price-row tabular">
-          <span class="price-value">${formatPrice(product.basePrice)} <span class="price-unit">تومان</span></span>
-          <span class="price-scrap">کسر داغی: ${formatPrice(product.scrapDiscountAmount)}</span>
+          <span class="price-value">${formatPrice(product.basePrice)} <span class="price-unit">${t('تومان', 'تومان')}</span></span>
+          <span class="price-scrap">${t('کسر داغی:', 'خصم القديمة:')} ${formatPrice(product.scrapDiscountAmount)}</span>
         </div>
 
         ${
@@ -55,20 +65,20 @@ export function renderProductCard(product: Product): string {
             ? `<div class="card-action-pair">
                 <button type="button" class="btn btn-primary btn-sm" style="flex:1;" data-add-cart="${escapeHtml(product.id)}">
                   ${icons.cart({ size: 15 })}
-                  افزودن به سبد
+                  ${t('افزودن به سبد', 'أضف إلى السلة')}
                 </button>
                 <a href="/products/${escapeHtml(product.slug)}" class="btn btn-secondary btn-sm">
-                  جزئیات
+                  ${t('جزئیات', 'التفاصيل')}
                 </a>
               </div>`
             : alt
               ? `<div class="alt-dealer-box">
-                  <span>موجود در <strong>${escapeHtml(alt.name)}</strong> (${formatDistanceKm(alt.distanceKm)})</span>
+                  <span>${t('موجود در', 'متوفر لدى')} <strong>${escapeHtml(alt.name)}</strong> (${formatDistanceKm(alt.distanceKm)})</span>
                   <button type="button" class="btn btn-secondary btn-sm" data-switch-dealer="${escapeHtml(alt.id)}">
-                    تغییر به این شعبه
+                    ${t('تغییر به این شعبه', 'التبديل إلى هذا الفرع')}
                   </button>
                 </div>`
-              : `<button type="button" class="btn btn-secondary btn-sm" disabled>در شبکه نمایندگان ناموجود</button>`
+              : `<button type="button" class="btn btn-secondary btn-sm" disabled>${t('در شبکه نمایندگان ناموجود', 'غير متوفر لدى شبكة الوكلاء')}</button>`
         }
       </div>
     </article>
@@ -78,12 +88,15 @@ export function renderProductCard(product: Product): string {
 export function renderHomeProductCard(product: Product): string {
   const stock = product.availableQty;
   const isLow = stock > 0 && stock <= 2;
+  const name = localizeProductName(product.nameFa);
+  const brandFa = localizeBrandFa(product.brandFa);
+  const badge = localizeBadge(product.badge);
   const stockLabel =
     stock <= 0
-      ? 'ناموجود در شعبه'
+      ? t('ناموجود در شعبه', 'غير متوفر في الفرع')
       : isLow
-        ? `موجودی محدود (${toPersianDigits(stock)})`
-        : `موجود (${toPersianDigits(stock)} عدد)`;
+        ? t(`موجودی محدود (${toPersianDigits(stock)})`, `مخزون محدود (${toPersianDigits(stock)})`)
+        : t(`موجود (${toPersianDigits(stock)} عدد)`, `متوفر (${toPersianDigits(stock)} قطعة)`);
   const alt = product.alternativeDealer;
 
   return `
@@ -91,19 +104,19 @@ export function renderHomeProductCard(product: Product): string {
       <a
         href="/products/${escapeHtml(product.slug)}"
         class="home-featured-media"
-        aria-label="جزئیات ${escapeHtml(product.nameFa)}"
+        aria-label="${t('جزئیات', 'تفاصيل')} ${escapeHtml(name)}"
       >
         <span class="home-featured-stock stock-pill tabular ${stock <= 0 ? 'is-out' : isLow ? 'is-low' : ''}">
           ${stockLabel}
         </span>
-        <span class="home-featured-price tabular" aria-label="قیمت ${formatPrice(product.basePrice)} تومان">
+        <span class="home-featured-price tabular" aria-label="${t('قیمت', 'السعر')} ${formatPrice(product.basePrice)} ${t('تومان', 'تومان')}">
           <strong>${formatPrice(product.basePrice)}</strong>
-          <small>تومان</small>
+          <small>${t('تومان', 'تومان')}</small>
         </span>
         <img
           class="home-featured-image"
-          src="${getProductImage(product.imageVariant)}"
-          alt="${escapeHtml(product.nameFa)}"
+          src="${escapeHtml(resolveProductImage(product))}"
+          alt="${escapeHtml(name)}"
           loading="eager"
           decoding="async"
         />
@@ -112,32 +125,32 @@ export function renderHomeProductCard(product: Product): string {
       <div class="home-featured-details">
         <div class="home-featured-copy">
           <div class="home-featured-brand">
-            <span>${escapeHtml(product.brandFa)}</span>
-            ${product.badge ? `<span class="home-featured-badge">${escapeHtml(product.badge)}</span>` : ''}
+            <span>${escapeHtml(brandFa)}</span>
+            ${badge ? `<span class="home-featured-badge">${escapeHtml(badge)}</span>` : ''}
           </div>
           <a href="/products/${escapeHtml(product.slug)}" class="home-featured-title-link">
-            <h3 class="home-featured-title">${escapeHtml(product.nameFa)}</h3>
+            <h3 class="home-featured-title">${escapeHtml(name)}</h3>
           </a>
           <p class="home-featured-description">${escapeHtml(product.description)}</p>
           <span class="home-featured-scrap tabular">
-            کسر داغی: ${formatPrice(product.scrapDiscountAmount)} تومان
+            ${t('کسر داغی:', 'خصم البطارية القديمة:')} ${formatPrice(product.scrapDiscountAmount)} ${t('تومان', 'تومان')}
           </span>
         </div>
 
         <span class="home-featured-divider" aria-hidden="true"></span>
 
-        <ul class="home-featured-facts tabular" aria-label="مشخصات باتری">
+        <ul class="home-featured-facts tabular" aria-label="${t('مشخصات باتری', 'مواصفات البطارية')}">
           <li>
-            <span>ظرفیت</span>
-            <strong>${toPersianDigits(product.amperage)} آمپر</strong>
+            <span>${t('ظرفیت', 'السعة')}</span>
+            <strong>${toPersianDigits(product.amperage)} ${t('آمپر', 'أمبير')}</strong>
           </li>
           <li>
-            <span>جریان استارت</span>
+            <span>${t('جریان استارت', 'تيار البدء')}</span>
             <strong>${toPersianDigits(product.cca)} CCA</strong>
           </li>
           <li>
-            <span>گارانتی</span>
-            <strong>${toPersianDigits(product.warrantyMonths)} ماه</strong>
+            <span>${t('گارانتی', 'الضمان')}</span>
+            <strong>${toPersianDigits(product.warrantyMonths)} ${t('ماه', 'شهراً')}</strong>
           </li>
         </ul>
       </div>
@@ -147,17 +160,17 @@ export function renderHomeProductCard(product: Product): string {
           stock > 0
             ? `<button type="button" class="btn btn-primary home-featured-add" data-magnetic data-add-cart="${escapeHtml(product.id)}">
                 ${icons.cart({ size: 16 })}
-                افزودن به سبد خرید
+                ${t('افزودن به سبد خرید', 'أضف إلى سلة التسوق')}
               </button>`
             : alt
               ? `<div class="home-featured-alt">
-                  <span>موجود در ${escapeHtml(alt.name)} (${formatDistanceKm(alt.distanceKm)})</span>
+                  <span>${t('موجود در', 'متوفر لدى')} ${escapeHtml(alt.name)} (${formatDistanceKm(alt.distanceKm)})</span>
                   <button type="button" class="btn btn-secondary home-featured-add" data-magnetic data-switch-dealer="${escapeHtml(alt.id)}">
-                    تغییر نمایندگی
+                    ${t('تغییر نمایندگی', 'تغيير الوكيل')}
                   </button>
                 </div>`
               : `<button type="button" class="btn btn-secondary home-featured-add" disabled>
-                  در شبکه نمایندگان ناموجود
+                  ${t('در شبکه نمایندگان ناموجود', 'غير متوفر لدى شبكة الوكلاء')}
                 </button>`
         }
       </div>

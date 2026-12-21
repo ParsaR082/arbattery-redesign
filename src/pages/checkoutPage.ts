@@ -9,7 +9,7 @@ import {
   updateCartQty,
 } from '../state/store';
 import type { FulfillmentType, PaymentMethod } from '../types';
-import { getProductImage } from '../utils/assets';
+import { resolveProductImage } from '../utils/assets';
 import { icons } from '../utils/icons';
 import {
   escapeHtml,
@@ -22,8 +22,10 @@ import {
 import { navigateTo } from '../router';
 import { openLocationModal } from '../components/shell';
 import { showToast } from '../components/toast';
+import { localizeProductName, t } from '../i18n';
 
 const DELIVERY_FEE = 150000;
+const MAX_ONSITE_RADIUS_KM = 80;
 
 export function renderCheckoutPage(container: HTMLElement): () => void {
   let fulfillmentType: FulfillmentType = 'onsite_install';
@@ -59,6 +61,12 @@ export function renderCheckoutPage(container: HTMLElement): () => void {
     captureDraft();
     const s = getState();
     const active = s.activeDealer;
+    const onsiteAvailable = Boolean(
+      active && active.supportsOnsiteInstall && active.distanceKm <= MAX_ONSITE_RADIUS_KM,
+    );
+    if (!onsiteAvailable && fulfillmentType === 'onsite_install') {
+      fulfillmentType = 'pickup';
+    }
     const totals = getCartTotals();
     const deliveryFee = fulfillmentType === 'onsite_install' ? DELIVERY_FEE : 0;
     const grandTotal = totals.totalBeforeDelivery + deliveryFee;
@@ -67,13 +75,13 @@ export function renderCheckoutPage(container: HTMLElement): () => void {
       container.innerHTML = `
         <section class="inner-page-hero">
           <div class="section-inner">
-            <h1 class="section-title" style="margin-bottom:24px;">تکمیل سفارش از <span class="accent">نزدیک‌ترین نمایندگی</span></h1>
+            <h1 class="section-title" style="margin-bottom:24px;">${t('تکمیل سفارش از <span class="accent">نزدیک‌ترین نمایندگی</span>', 'إتمام الطلب من <span class="accent">أقرب وكيل</span>')}</h1>
             <div class="catalog-empty">
               ${icons.cart({ size: 40 })}
-              <p>سبد خرید شما در حال حاضر خالی است.</p>
+              <p>${t('سبد خرید شما در حال حاضر خالی است.', 'سلة التسوق فارغة حالياً.')}</p>
               <div class="inline-cta-row">
-                <a href="/products" class="btn btn-primary">مشاهده محصولات و موجودی</a>
-                <a href="/finder" class="btn btn-secondary">یافتن باتری بر اساس خودرو</a>
+                <a href="/products" class="btn btn-primary">${t('مشاهده محصولات و موجودی', 'عرض المنتجات والمخزون')}</a>
+                <a href="/finder" class="btn btn-secondary">${t('یافتن باتری بر اساس خودرو', 'البحث عن البطارية حسب السيارة')}</a>
               </div>
             </div>
           </div>
@@ -85,15 +93,15 @@ export function renderCheckoutPage(container: HTMLElement): () => void {
     container.innerHTML = `
       <section class="inner-page-hero">
         <div class="section-inner">
-          <nav class="breadcrumbs" aria-label="مسیر صفحه">
-            <a href="/">صفحه اصلی</a>
+          <nav class="breadcrumbs" aria-label="${t('مسیر صفحه', 'مسار الصفحة')}">
+            <a href="/">${t('صفحه اصلی', 'الرئيسية')}</a>
             <span>/</span>
-            <a href="/products">محصولات</a>
+            <a href="/products">${t('محصولات', 'المنتجات')}</a>
             <span>/</span>
-            <span>ثبت و نهایی‌سازی سفارش</span>
+            <span>${t('ثبت و نهایی‌سازی سفارش', 'تسجيل وإتمام الطلب')}</span>
           </nav>
 
-          <h1 class="section-title" style="margin-bottom:28px;">تکمیل سفارش مستقیم از <span class="accent">نمایندگی</span></h1>
+          <h1 class="section-title" style="margin-bottom:28px;">${t('تکمیل سفارش مستقیم از <span class="accent">نمایندگی</span>', 'إتمام الطلب مباشرة من <span class="accent">الوكيل</span>')}</h1>
 
           <div class="checkout-grid">
             <form id="checkout-form" class="checkout-form-col">
@@ -121,7 +129,7 @@ export function renderCheckoutPage(container: HTMLElement): () => void {
               <div class="form-card">
                 <h2 class="sub-section-title">روش تحویل و نصب</h2>
                 <div class="fulfillment-toggle">
-                  <button type="button" class="fulfill-btn ${fulfillmentType === 'onsite_install' ? 'is-active' : ''}" data-fulfill="onsite_install">
+                  <button type="button" class="fulfill-btn ${fulfillmentType === 'onsite_install' ? 'is-active' : ''}" data-fulfill="onsite_install" ${onsiteAvailable ? '' : 'disabled'}>
                     ${icons.wrench({ size: 15 })}
                     ارسال و نصب سیار (${formatPrice(DELIVERY_FEE)} تومان)
                   </button>
@@ -130,6 +138,13 @@ export function renderCheckoutPage(container: HTMLElement): () => void {
                     تحویل حضوری در شعبه (رایگان)
                   </button>
                 </div>
+                ${
+                  active && !onsiteAvailable
+                    ? `<p style="margin:6px 0 0;font-size:0.8rem;color:#fbbf24;">
+                        فاصله شما تا ${escapeHtml(active.name)} (${formatDistanceKm(active.distanceKm)}) خارج از محدوده سرویس نصب سیار (${toPersianDigits(MAX_ONSITE_RADIUS_KM)} کیلومتر) است. تحویل حضوری فعال شد.
+                      </p>`
+                    : ''
+                }
 
                 <h2 class="sub-section-title" style="margin-top:8px;">مشخصات خریدار</h2>
                 <div class="form-grid-2">
@@ -231,27 +246,27 @@ export function renderCheckoutPage(container: HTMLElement): () => void {
             </form>
 
             <aside class="form-card checkout-summary-col">
-              <h2 class="sub-section-title">خلاصه فاکتور</h2>
+              <h2 class="sub-section-title">${t('خلاصه فاکتور', 'ملخص الفاتورة')}</h2>
               <div class="checkout-items">
                 ${s.cart
                   .map(
                     (item) => `
                   <div class="cart-item">
-                    <img src="${getProductImage(item.imageVariant)}" alt="${escapeHtml(item.nameFa)}" class="cart-item-img" />
+                    <img src="${escapeHtml(resolveProductImage(item))}" alt="${escapeHtml(localizeProductName(item.nameFa))}" class="cart-item-img" />
                     <div>
                       <div class="cart-item-top">
-                        <a href="/products/${escapeHtml(item.slug)}" class="cart-item-name">${escapeHtml(item.nameFa)}</a>
-                        <button type="button" class="icon-btn" style="width:28px;height:28px;" data-chk-remove="${escapeHtml(item.productId)}" aria-label="حذف از سبد">
+                        <a href="/products/${escapeHtml(item.slug)}" class="cart-item-name">${escapeHtml(localizeProductName(item.nameFa))}</a>
+                        <button type="button" class="icon-btn" style="width:28px;height:28px;" data-chk-remove="${escapeHtml(item.productId)}" aria-label="${t('حذف از سبد', 'حذف من السلة')}">
                           ${icons.trash({ size: 14 })}
                         </button>
                       </div>
                       <div class="cart-item-controls">
                         <div class="qty-stepper">
-                          <button type="button" class="qty-btn" data-chk-qty="1" data-chk-id="${escapeHtml(item.productId)}" aria-label="افزایش">${icons.plus({ size: 14 })}</button>
+                          <button type="button" class="qty-btn" data-chk-qty="1" data-chk-id="${escapeHtml(item.productId)}" aria-label="${t('افزایش', 'زيادة')}">${icons.plus({ size: 14 })}</button>
                           <span class="qty-val tabular">${toPersianDigits(item.quantity)}</span>
-                          <button type="button" class="qty-btn" data-chk-qty="-1" data-chk-id="${escapeHtml(item.productId)}" aria-label="کاهش">${icons.minus({ size: 14 })}</button>
+                          <button type="button" class="qty-btn" data-chk-qty="-1" data-chk-id="${escapeHtml(item.productId)}" aria-label="${t('کاهش', 'إنقاص')}">${icons.minus({ size: 14 })}</button>
                         </div>
-                        <span class="tabular" style="font-weight:700;font-size:0.88rem;">${formatPrice(item.basePrice * item.quantity)} تومان</span>
+                        <span class="tabular" style="font-weight:700;font-size:0.88rem;">${formatPrice(item.basePrice * item.quantity)} ${t('تومان', 'تومان')}</span>
                       </div>
                     </div>
                   </div>
@@ -261,14 +276,17 @@ export function renderCheckoutPage(container: HTMLElement): () => void {
               </div>
 
               <div class="checkout-totals">
-                <div class="summary-row tabular"><span>جمع محصولات (${toPersianDigits(totals.itemCount)} عدد):</span><span>${formatPrice(totals.subtotal)} تومان</span></div>
-                ${s.hasScrapExchange ? `<div class="summary-row is-discount tabular"><span>کسر باتری داغی:</span><span>− ${formatPrice(totals.scrapDiscount)} تومان</span></div>` : ''}
-                <div class="summary-row tabular"><span>هزینه ارسال و نصب سیار:</span><span>${deliveryFee > 0 ? `${formatPrice(deliveryFee)} تومان` : 'رایگان'}</span></div>
-                <div class="summary-row is-total tabular"><span>مبلغ قابل پرداخت:</span><span>${formatPrice(grandTotal)} تومان</span></div>
+                <div class="summary-row tabular"><span>${t(`جمع محصولات (${toPersianDigits(totals.itemCount)} عدد):`, `مجموع المنتجات (${toPersianDigits(totals.itemCount)} قطعة):`)}</span><span>${formatPrice(totals.subtotal)} ${t('تومان', 'تومان')}</span></div>
+                ${s.hasScrapExchange ? `<div class="summary-row is-discount tabular"><span>${t('کسر باتری داغی:', 'خصم البطارية القديمة:')}</span><span>− ${formatPrice(totals.scrapDiscount)} ${t('تومان', 'تومان')}</span></div>` : ''}
+                <div class="summary-row tabular"><span>${t('هزینه ارسال و نصب سیار:', 'تكلفة التوصيل والتركيب المتنقل:')}</span><span>${deliveryFee > 0 ? `${formatPrice(deliveryFee)} ${t('تومان', 'تومان')}` : t('رایگان', 'مجاني')}</span></div>
+                <div class="summary-row is-total tabular"><span>${t('مبلغ قابل پرداخت:', 'المبلغ المستحق للدفع:')}</span><span>${formatPrice(grandTotal)} ${t('تومان', 'تومان')}</span></div>
               </div>
 
               <p class="demo-disclaimer" style="margin-top:0;">
-                موجودی سفارش به صورت اتمیک در پایگاه داده SQLite از انبار <strong>${escapeHtml(active?.name ?? 'شعبه فعال')}</strong> کسر شده و گواهی گارانتی دیجیتال صادر می‌شود.
+                ${t(
+                  `موجودی سفارش به صورت اتمیک در پایگاه داده SQLite از انبار <strong>${escapeHtml(active?.name ?? 'شعبه فعال')}</strong> کسر شده و گواهی گارانتی دیجیتال صادر می‌شود.`,
+                  `يتم خصم مخزون الطلب بشكل ذري في قاعدة بيانات SQLite من مستودع <strong>${escapeHtml(active?.name ?? 'الفرع النشط')}</strong> مع إصدار شهادة الضمان الرقمي.`,
+                )}
               </p>
             </aside>
           </div>
@@ -396,6 +414,8 @@ export function renderCheckoutPage(container: HTMLElement): () => void {
         deliverySlot: formDraft.slot,
         hasScrapExchange: s.hasScrapExchange,
         notes: formDraft.notes.trim() || undefined,
+        userLat: s.location.lat,
+        userLng: s.location.lng,
         items: s.cart.map((i) => ({ productId: i.productId, quantity: i.quantity })),
       });
 

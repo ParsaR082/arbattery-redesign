@@ -239,14 +239,11 @@ export async function selectActiveDealer(dealerId: string): Promise<void> {
   state.location = {
     ...state.location,
     selectedDealerId: found.id,
-    cityId: found.cityId,
-    cityName: found.cityName,
-    provinceName: found.provinceName,
     updatedAt: Date.now(),
   };
   saveJson(LOC_KEY, state.location);
-  await reconcileCartWithActiveDealer();
-  emit('dealer');
+  const reconcileNotice = await reconcileCartWithActiveDealer();
+  emit(reconcileNotice ? 'dealer' : 'dealer');
 }
 
 export function confirmIpBanner(): void {
@@ -266,8 +263,8 @@ export function dismissIpBanner(): void {
   emit('banner');
 }
 
-async function reconcileCartWithActiveDealer(): Promise<void> {
-  if (!state.activeDealer || state.cart.length === 0) return;
+async function reconcileCartWithActiveDealer(): Promise<{ removed: number; adjusted: number } | null> {
+  if (!state.activeDealer || state.cart.length === 0) return null;
   try {
     const res = await api.getProducts({
       lat: state.location.lat,
@@ -278,21 +275,39 @@ async function reconcileCartWithActiveDealer(): Promise<void> {
     for (const p of res.products) byId.set(p.id, p);
 
     const next: CartItem[] = [];
+    let removed = 0;
+    let adjusted = 0;
     for (const item of state.cart) {
       const p = byId.get(item.productId);
-      if (!p || p.availableQty <= 0) continue;
+      if (!p || p.availableQty <= 0) {
+        removed += 1;
+        continue;
+      }
+      const nextQty = Math.min(item.quantity, p.availableQty);
+      if (nextQty < item.quantity) adjusted += 1;
       next.push({
         ...item,
         maxStock: p.availableQty,
         basePrice: p.basePrice,
         scrapDiscountAmount: p.scrapDiscountAmount,
-        quantity: Math.min(item.quantity, p.availableQty),
+        quantity: nextQty,
       });
     }
     state.cart = next;
     saveJson(CART_KEY, state.cart);
+    if (removed > 0 || adjusted > 0) {
+      // Dynamic import avoids circular dependency with toast component
+      void import('../components/toast').then(({ showToast }) => {
+        const parts: string[] = [];
+        if (removed > 0) parts.push(`${removed} کالا به دلیل اتمام موجودی در شعبه جدید از سبد حذف شد`);
+        if (adjusted > 0) parts.push(`تعداد ${adjusted} کالا با موجودی شعبه جدید هماهنگ شد`);
+        showToast(parts.join(' و ') + '.', 'warning', 5000);
+      });
+      return { removed, adjusted };
+    }
+    return null;
   } catch {
-    // Ignore transient reconcile error
+    return null;
   }
 }
 
@@ -317,6 +332,7 @@ export function addProductToCart(product: Product): { ok: boolean; reason?: 'out
       basePrice: product.basePrice,
       scrapDiscountAmount: product.scrapDiscountAmount,
       imageVariant: product.imageVariant,
+      imageUrl: product.imageUrl ?? null,
       quantity: 1,
       maxStock: product.availableQty,
     });
@@ -385,7 +401,23 @@ export function getCartTotals() {
   };
 }
 
+import { t } from '../i18n';
+
+export function getOrderStatusLabel(status: OrderStatus): string {
+  const map: Record<OrderStatus, [string, string]> = {
+    PENDING_PAYMENT: ['در انتظار تایید پرداخت آنلاین', 'بانتظار تأكيد الدفع الإلكتروني'],
+    PAID: ['پرداخت‌شده و ارسال‌شده به نمایندگی', 'تم الدفع والإحالة إلى الوكيل'],
+    ASSIGNED_TO_DEALER: ['ارجاع‌شده به نزدیک‌ترین نمایندگی', 'أُحيل إلى أقرب وكيل'],
+    ACCEPTED_BY_DEALER: ['تاییدشده توسط نمایندگی', 'تم التأكيد من قبل الوكيل'],
+    DISPATCHED: ['نصاب در مسیر اعزام', 'الفني في طريقه إليكم'],
+    READY_FOR_PICKUP: ['آماده تحویل حضوری در شعبه', 'جاهز للاستلام من الفرع'],
+    COMPLETED: ['تکمیل‌شده و نصب‌شده', 'مكتمل وتم التركيب'],
+  };
+  return t(map[status][0], map[status][1]);
+}
+
 export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
+  PENDING_PAYMENT: 'در انتظار تایید پرداخت آنلاین',
   PAID: 'پرداخت‌شده و ارسال‌شده به نمایندگی',
   ASSIGNED_TO_DEALER: 'ارجاع‌شده به نزدیک‌ترین نمایندگی',
   ACCEPTED_BY_DEALER: 'تاییدشده توسط نمایندگی',

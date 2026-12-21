@@ -55,15 +55,15 @@ function runMigrations(db: DatabaseSync): void {
       brand TEXT NOT NULL,
       brand_fa TEXT NOT NULL,
       name_fa TEXT NOT NULL,
-      category TEXT NOT NULL,
-      amperage INTEGER NOT NULL,
-      voltage INTEGER NOT NULL,
-      cca INTEGER NOT NULL,
+      category TEXT NOT NULL CHECK (category IN ('passenger', 'heavy', 'ups', 'moto')),
+      amperage INTEGER NOT NULL CHECK (amperage > 0),
+      voltage INTEGER NOT NULL CHECK (voltage > 0),
+      cca INTEGER NOT NULL CHECK (cca >= 0),
       polarity TEXT NOT NULL,
       dimensions TEXT NOT NULL,
-      warranty_months INTEGER NOT NULL,
-      base_price INTEGER NOT NULL,
-      scrap_discount_amount INTEGER NOT NULL,
+      warranty_months INTEGER NOT NULL CHECK (warranty_months >= 0),
+      base_price INTEGER NOT NULL CHECK (base_price >= 0),
+      scrap_discount_amount INTEGER NOT NULL CHECK (scrap_discount_amount >= 0),
       badge TEXT,
       description TEXT NOT NULL,
       highlights_json TEXT NOT NULL,
@@ -118,17 +118,17 @@ function runMigrations(db: DatabaseSync): void {
       dealer_id TEXT NOT NULL REFERENCES dealers(id),
       customer_name TEXT NOT NULL,
       customer_phone TEXT NOT NULL,
-      fulfillment_type TEXT NOT NULL,
-      payment_method TEXT NOT NULL,
-      status TEXT NOT NULL,
+      fulfillment_type TEXT NOT NULL CHECK (fulfillment_type IN ('onsite_install', 'pickup')),
+      payment_method TEXT NOT NULL CHECK (payment_method IN ('online', 'cod')),
+      status TEXT NOT NULL CHECK (status IN ('PENDING_PAYMENT', 'PAID', 'ASSIGNED_TO_DEALER', 'ACCEPTED_BY_DEALER', 'DISPATCHED', 'READY_FOR_PICKUP', 'COMPLETED')),
       delivery_address TEXT NOT NULL,
       city_name TEXT NOT NULL,
       delivery_slot TEXT NOT NULL,
-      has_scrap_exchange INTEGER NOT NULL,
-      subtotal INTEGER NOT NULL,
-      scrap_discount INTEGER NOT NULL,
-      delivery_fee INTEGER NOT NULL,
-      total_amount INTEGER NOT NULL,
+      has_scrap_exchange INTEGER NOT NULL CHECK (has_scrap_exchange IN (0, 1)),
+      subtotal INTEGER NOT NULL CHECK (subtotal >= 0),
+      scrap_discount INTEGER NOT NULL CHECK (scrap_discount >= 0),
+      delivery_fee INTEGER NOT NULL CHECK (delivery_fee >= 0),
+      total_amount INTEGER NOT NULL CHECK (total_amount >= 0),
       warranty_code TEXT NOT NULL,
       notes TEXT,
       created_at TEXT NOT NULL,
@@ -141,9 +141,9 @@ function runMigrations(db: DatabaseSync): void {
       product_id TEXT NOT NULL REFERENCES products(id),
       product_name TEXT NOT NULL,
       brand TEXT NOT NULL,
-      amperage INTEGER NOT NULL,
-      quantity INTEGER NOT NULL,
-      unit_price INTEGER NOT NULL
+      amperage INTEGER NOT NULL CHECK (amperage > 0),
+      quantity INTEGER NOT NULL CHECK (quantity > 0),
+      unit_price INTEGER NOT NULL CHECK (unit_price >= 0)
     );
 
     CREATE TABLE IF NOT EXISTS warranties (
@@ -152,7 +152,7 @@ function runMigrations(db: DatabaseSync): void {
       serial_number TEXT NOT NULL UNIQUE,
       product_id TEXT NOT NULL REFERENCES products(id),
       product_name TEXT NOT NULL,
-      amperage INTEGER NOT NULL,
+      amperage INTEGER NOT NULL CHECK (amperage > 0),
       dealer_id TEXT REFERENCES dealers(id),
       dealer_name TEXT NOT NULL,
       customer_name TEXT NOT NULL,
@@ -161,7 +161,12 @@ function runMigrations(db: DatabaseSync): void {
       activated_at TEXT NOT NULL,
       expires_at TEXT NOT NULL,
       order_number TEXT,
-      status TEXT NOT NULL
+      status TEXT NOT NULL CHECK (status IN ('ACTIVE', 'EXPIRED', 'VOID'))
+    );
+
+    CREATE TABLE IF NOT EXISTS revoked_tokens (
+      jti TEXT PRIMARY KEY,
+      expires_at INTEGER NOT NULL
     );
 
     CREATE TABLE IF NOT EXISTS contact_messages (
@@ -175,13 +180,39 @@ function runMigrations(db: DatabaseSync): void {
       created_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS content_posts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      slug TEXT NOT NULL UNIQUE,
+      kind TEXT NOT NULL CHECK (kind IN ('news', 'article')),
+      title TEXT NOT NULL,
+      excerpt TEXT NOT NULL,
+      body_text TEXT NOT NULL,
+      published_date TEXT NOT NULL DEFAULT '',
+      image_url TEXT,
+      source_url TEXT,
+      created_at TEXT NOT NULL
+    );
+
     CREATE INDEX IF NOT EXISTS idx_dealers_city ON dealers(city_id);
     CREATE INDEX IF NOT EXISTS idx_inventory_product ON dealer_inventory(product_id);
     CREATE INDEX IF NOT EXISTS idx_orders_dealer ON orders(dealer_id);
     CREATE INDEX IF NOT EXISTS idx_orders_number ON orders(order_number);
     CREATE INDEX IF NOT EXISTS idx_warranties_code ON warranties(warranty_code);
     CREATE INDEX IF NOT EXISTS idx_warranties_serial ON warranties(serial_number);
+    CREATE INDEX IF NOT EXISTS idx_content_kind ON content_posts(kind);
+    CREATE INDEX IF NOT EXISTS idx_content_slug ON content_posts(slug);
   `);
+
+  const productCols = db.prepare('PRAGMA table_info(products)').all() as Array<{ name: string }>;
+  if (!productCols.some((c) => c.name === 'image_url')) {
+    db.exec('ALTER TABLE products ADD COLUMN image_url TEXT');
+  }
+  if (!productCols.some((c) => c.name === 'gallery_json')) {
+    db.exec('ALTER TABLE products ADD COLUMN gallery_json TEXT');
+  }
+  if (!productCols.some((c) => c.name === 'is_featured')) {
+    db.exec('ALTER TABLE products ADD COLUMN is_featured INTEGER NOT NULL DEFAULT 0');
+  }
 }
 
 export function getDb(): DatabaseSync {

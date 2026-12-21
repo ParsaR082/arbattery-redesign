@@ -22,3 +22,7 @@ export function getProductImage(variant: Product['imageVariant']): string {
   if (variant === 'side') return batterySideImg;
   return batteryImg;
 }
+
+export function resolveProductImage(product: Pick<Product, 'imageVariant' | 'imageUrl'>): string {
+  return product.imageUrl || getProductImage(product.imageVariant);
+}

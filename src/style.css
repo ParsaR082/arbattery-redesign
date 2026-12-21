@@ -211,10 +211,10 @@ a {
   left: 50%;
   width: 100vw;
   transform: translateX(-50%);
-  background: rgba(5, 5, 5, 0.58);
-  border-bottom: 1px solid rgba(244, 242, 237, 0.08);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: rgba(5, 5, 5, 0.88);
+  border-bottom: 1px solid rgba(244, 242, 237, 0.12);
+  backdrop-filter: blur(18px) saturate(130%);
+  -webkit-backdrop-filter: blur(18px) saturate(130%);
   opacity: 0;
   transition: opacity 220ms var(--ease-out);
   pointer-events: none;

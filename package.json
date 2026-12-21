@@ -5,10 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite --port 5173 --strictPort",
-    "dev:api": "node --no-warnings --experimental-strip-types server/index.ts",
+    "dev:api": "node --no-warnings --experimental-strip-types server/dev.mjs",
     "dev:web": "vite --port 5173 --strictPort",
     "build": "tsc && tsc -p tsconfig.server.json && vite build",
-    "start": "node --no-warnings --experimental-strip-types server/index.ts",
+    "start": "node --no-warnings --experimental-strip-types server/prod.mjs",
     "preview": "vite preview --port 5173 --strictPort"
   },
   "devDependencies": {

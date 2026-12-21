@@ -24,21 +24,36 @@ export function calculateDistanceKm(
   return Number((EARTH_RADIUS_KM * c).toFixed(2));
 }
 
-export function checkIsOpenNow(openHour: number, closeHour: number): boolean {
-  // Use Asia/Tehran wall clock time when available
+export function checkIsOpenNow(
+  openHour: number,
+  closeHour: number,
+  workingHours = '',
+): boolean {
+  // Use Asia/Tehran wall clock time and respect Friday closure for Sat–Thu branches
   try {
     const parts = new Intl.DateTimeFormat('en-US', {
       timeZone: 'Asia/Tehran',
+      weekday: 'short',
       hour: '2-digit',
       minute: '2-digit',
       hour12: false,
     }).formatToParts(new Date());
+    const weekday = parts.find((p) => p.type === 'weekday')?.value ?? '';
+    const closedOnFriday =
+      !workingHours ||
+      workingHours.includes('پنج‌شنبه') ||
+      workingHours.includes('پنجشنبه') ||
+      workingHours.includes('شنبه تا');
+    if (weekday === 'Fri' && closedOnFriday) {
+      return false;
+    }
     const h = Number(parts.find((p) => p.type === 'hour')?.value ?? 12);
     const m = Number(parts.find((p) => p.type === 'minute')?.value ?? 0);
     const dec = (h === 24 ? 0 : h) + m / 60;
     return dec >= openHour && dec < closeHour;
   } catch {
     const now = new Date();
+    if (now.getDay() === 5) return false;
     const dec = now.getHours() + now.getMinutes() / 60;
     return dec >= openHour && dec < closeHour;
   }
@@ -164,7 +179,7 @@ export function getRankedDealers(
       priorityRank: r.priority_rank,
       distanceKm: calculateDistanceKm(lat, lng, r.lat, r.lng),
       isNearest: false,
-      isOpenNow: checkIsOpenNow(r.open_hour, r.close_hour),
+      isOpenNow: checkIsOpenNow(r.open_hour, r.close_hour, r.working_hours),
       inStockProductCount: Number(r.in_stock_product_count),
       totalUnits: Number(r.total_units),
     }));

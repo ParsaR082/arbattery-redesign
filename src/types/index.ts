@@ -98,6 +98,9 @@ export interface Product {
   description: string;
   highlights: string[];
   imageVariant: 'hero34' | 'front' | 'side';
+  imageUrl?: string | null;
+  galleryUrls?: string[];
+  isFeatured?: boolean;
   availableQty: number;
   alternativeDealer: AlternativeDealerRef | null;
 }
@@ -153,6 +156,7 @@ export interface CartItem {
   basePrice: number;
   scrapDiscountAmount: number;
   imageVariant: 'hero34' | 'front' | 'side';
+  imageUrl?: string | null;
   quantity: number;
   maxStock: number;
 }
@@ -160,6 +164,7 @@ export interface CartItem {
 export type FulfillmentType = 'onsite_install' | 'pickup';
 export type PaymentMethod = 'online' | 'cod';
 export type OrderStatus =
+  | 'PENDING_PAYMENT'
   | 'PAID'
   | 'ASSIGNED_TO_DEALER'
   | 'ACCEPTED_BY_DEALER'
@@ -170,6 +175,7 @@ export type OrderStatus =
 export interface OrderRecord {
   orderNumber: string;
   status: OrderStatus;
+  isVerified?: boolean;
   createdAt: string;
   updatedAt: string;
   dealerId: string;
@@ -242,4 +248,16 @@ export interface DealerDashboardPayload {
     updatedAt: string;
   }>;
   orders: OrderRecord[];
+}
+
+export interface ContentPost {
+  id: number;
+  slug: string;
+  kind: 'news' | 'article';
+  title: string;
+  excerpt: string;
+  bodyText?: string;
+  publishedDate: string;
+  imageUrl: string | null;
+  sourceUrl: string | null;
 }

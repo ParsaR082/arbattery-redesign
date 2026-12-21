@@ -3,6 +3,7 @@ import './styles/app.css';
 import { getCurrentRoute, installRouterInterceptors, onRouteChange } from './router';
 import type { RouteMatch } from './router';
 import { bootstrapApp, subscribe } from './state/store';
+import { onLangChange, t } from './i18n';
 import {
   bindGlobalOverlayEvents,
   renderGlobalOverlays,
@@ -22,6 +23,8 @@ import { renderContactPage } from './pages/contactPage';
 import { renderCheckoutPage } from './pages/checkoutPage';
 import { renderOrderTrackingPage } from './pages/orderTrackingPage';
 import { renderDealerPanelPage } from './pages/dealerPanelPage';
+import { renderContentListPage } from './pages/contentListPage';
+import { renderContentDetailPage } from './pages/contentDetailPage';
 
 const appRoot = document.querySelector<HTMLDivElement>('#app');
 if (!appRoot) {
@@ -42,18 +45,20 @@ let cleanupCurrentPage: (() => void) | null = null;
 let routeAnimTimer = 0;
 
 function resolvePageTitle(pathname: string): string {
-  if (pathname === '/') return 'آذر باتری — قدرتی که شما را به حرکت درمی‌آورد';
-  if (pathname === '/products') return 'محصولات و موجودی شعب | آذر باتری';
-  if (pathname.startsWith('/products/')) return 'مشخصات فنی و موجودی شعبه | آذر باتری';
-  if (pathname === '/finder') return 'یافتن باتری بر اساس خودرو | آذر باتری';
-  if (pathname === '/dealers') return 'نقشه و نمایندگان مجاز | آذر باتری';
-  if (pathname === '/warranty') return 'سامانه دیجیتال گارانتی | آذر باتری';
-  if (pathname === '/about') return 'درباره گروه صنعتی آذر باتری';
-  if (pathname === '/contact') return 'تماس با آذر باتری و اخذ نمایندگی';
-  if (pathname === '/checkout') return 'تکمیل سفارش از نزدیک‌ترین نمایندگی | آذر باتری';
-  if (pathname === '/orders' || pathname.startsWith('/orders/')) return 'پیگیری سفارش | آذر باتری';
-  if (pathname === '/dealer-panel') return 'پنل نمایندگان مجاز | آذر باتری';
-  return 'صفحه یافت نشد | آذر باتری';
+  if (pathname === '/') return t('آذر باتری — قدرتی که شما را به حرکت درمی‌آورد', 'آذر باتري — القوة التي تحركك للأمام');
+  if (pathname === '/products') return t('محصولات و موجودی شعب | آذر باتری', 'المنتجات ومخزون الفروع | آذر باتري');
+  if (pathname.startsWith('/products/')) return t('مشخصات فنی و موجودی شعبه | آذر باتری', 'المواصفات الفنية ومخزون الفرع | آذر باتري');
+  if (pathname === '/finder') return t('یافتن باتری بر اساس خودرو | آذر باتری', 'البحث عن البطارية حسب السيارة | آذر باتري');
+  if (pathname === '/dealers') return t('نقشه و نمایندگان مجاز | آذر باتری', 'الخريطة والوكلاء المعتمدون | آذر باتري');
+  if (pathname === '/warranty') return t('سامانه دیجیتال گارانتی | آذر باتری', 'منظومة الضمان الرقمي | آذر باتري');
+  if (pathname === '/about') return t('درباره گروه صنعتی آذر باتری', 'عن مجموعة آذر باتري الصناعية');
+  if (pathname === '/contact') return t('تماس با آذر باتری و اخذ نمایندگی', 'اتصل بآذر باتري وطلب الوكالة');
+  if (pathname === '/checkout') return t('تکمیل سفارش از نزدیک‌ترین نمایندگی | آذر باتری', 'إتمام الطلب من أقرب وكيل | آذر باتري');
+  if (pathname === '/orders' || pathname.startsWith('/orders/')) return t('پیگیری سفارش | آذر باتری', 'تتبع الطلب | آذر باتري');
+  if (pathname === '/dealer-panel') return t('پنل نمایندگان مجاز | آذر باتری', 'لوحة الوكلاء المعتمدين | آذر باتري');
+  if (pathname === '/news' || pathname.startsWith('/news/')) return t('اخبار و رویدادها | آذر باتری', 'الأخبار والفعاليات | آذر باتري');
+  if (pathname === '/articles' || pathname.startsWith('/articles/')) return t('مقالات تخصصی | آذر باتری', 'المقالات التخصصية | آذر باتري');
+  return t('صفحه یافت نشد | آذر باتری', 'الصفحة غير موجودة | آذر باتري');
 }
 
 function renderNotFoundPage(container: HTMLElement): () => void {
@@ -61,17 +66,25 @@ function renderNotFoundPage(container: HTMLElement): () => void {
     <section class="inner-page-hero">
       <div class="section-inner">
         <div class="catalog-empty">
-          <h1 class="section-title">صفحه موردنظر <span class="accent">یافت نشد</span></h1>
-          <p>آدرس واردشده وجود ندارد یا جابه‌جا شده است.</p>
+          <h1 class="section-title">${t('صفحه موردنظر <span class="accent">یافت نشد</span>', 'الصفحة المطلوبة <span class="accent">غير موجودة</span>')}</h1>
+          <p>${t('آدرس واردشده وجود ندارد یا جابه‌جا شده است.', 'الرابط المُدخل غير موجود أو تم نقله.')}</p>
           <div class="inline-cta-row">
-            <a href="/" class="btn btn-primary">بازگشت به صفحه اصلی</a>
-            <a href="/products" class="btn btn-secondary">مشاهده محصولات</a>
+            <a href="/" class="btn btn-primary">${t('بازگشت به صفحه اصلی', 'العودة إلى الرئيسية')}</a>
+            <a href="/products" class="btn btn-secondary">${t('مشاهده محصولات', 'عرض المنتجات')}</a>
           </div>
         </div>
       </div>
     </section>
   `;
   return () => {};
+}
+
+function safeDecodeSegment(raw: string): string | null {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return null;
+  }
 }
 
 function mountRoute(route: RouteMatch): void {
@@ -94,6 +107,8 @@ function mountRoute(route: RouteMatch): void {
 
   const productDetailMatch = path.match(/^\/products\/([^/]+)$/);
   const orderDetailMatch = path.match(/^\/orders\/([^/]+)$/);
+  const newsDetailMatch = path.match(/^\/news\/([^/]+)$/);
+  const articleDetailMatch = path.match(/^\/articles\/([^/]+)$/);
 
   // Subtle 180ms GPU-composited entrance animation on route switch
   window.clearTimeout(routeAnimTimer);
@@ -104,7 +119,8 @@ function mountRoute(route: RouteMatch): void {
   } else if (path === '/products') {
     cleanupCurrentPage = renderProductsPage(outlet, route.query);
   } else if (productDetailMatch) {
-    cleanupCurrentPage = renderProductDetailPage(outlet, decodeURIComponent(productDetailMatch[1]));
+    const slug = safeDecodeSegment(productDetailMatch[1]);
+    cleanupCurrentPage = slug ? renderProductDetailPage(outlet, slug) : renderNotFoundPage(outlet);
   } else if (path === '/finder') {
     cleanupCurrentPage = renderFinderPage(outlet, route.query);
   } else if (path === '/dealers') {
@@ -120,9 +136,20 @@ function mountRoute(route: RouteMatch): void {
   } else if (path === '/orders') {
     cleanupCurrentPage = renderOrderTrackingPage(outlet);
   } else if (orderDetailMatch) {
-    cleanupCurrentPage = renderOrderTrackingPage(outlet, decodeURIComponent(orderDetailMatch[1]));
+    const ord = safeDecodeSegment(orderDetailMatch[1]);
+    cleanupCurrentPage = ord ? renderOrderTrackingPage(outlet, ord) : renderNotFoundPage(outlet);
   } else if (path === '/dealer-panel') {
     cleanupCurrentPage = renderDealerPanelPage(outlet);
+  } else if (path === '/news') {
+    cleanupCurrentPage = renderContentListPage(outlet, 'news');
+  } else if (newsDetailMatch) {
+    const slug = safeDecodeSegment(newsDetailMatch[1]);
+    cleanupCurrentPage = slug ? renderContentDetailPage(outlet, 'news', slug) : renderNotFoundPage(outlet);
+  } else if (path === '/articles') {
+    cleanupCurrentPage = renderContentListPage(outlet, 'article');
+  } else if (articleDetailMatch) {
+    const slug = safeDecodeSegment(articleDetailMatch[1]);
+    cleanupCurrentPage = slug ? renderContentDetailPage(outlet, 'article', slug) : renderNotFoundPage(outlet);
   } else {
     cleanupCurrentPage = renderNotFoundPage(outlet);
   }
@@ -149,6 +176,22 @@ function installInitialApp(): void {
   bindGlobalOverlayEvents();
   installRouterInterceptors();
   onRouteChange((route) => mountRoute(route));
+  onLangChange(() => {
+    const footerSlot = document.querySelector<HTMLDivElement>('#site-footer-slot');
+    if (footerSlot) footerSlot.innerHTML = renderSiteFooter();
+    const drawer = document.querySelector('#mobile-drawer');
+    const locModal = document.querySelector('#location-modal');
+    const cartBackdrop = document.querySelector('#cart-backdrop');
+    const cartDrawer = document.querySelector('#cart-drawer');
+    const ipBanner = document.querySelector('#ip-banner');
+    drawer?.remove();
+    locModal?.remove();
+    cartBackdrop?.remove();
+    cartDrawer?.remove();
+    ipBanner?.remove();
+    appRoot!.insertAdjacentHTML('beforeend', renderGlobalOverlays());
+    mountRoute(getCurrentRoute());
+  });
 
   // Mount initial route immediately, then hydrate location/dealers/cities from API
   mountRoute(getCurrentRoute());

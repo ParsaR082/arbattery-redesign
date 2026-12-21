@@ -1,7 +1,7 @@
 import { api } from '../services/api';
 import { addProductToCart, getState, selectActiveDealer, setScrapExchange, subscribe } from '../state/store';
 import type { CompatibleVehicleRef, DealerStockRow, Product } from '../types';
-import { getProductImage } from '../utils/assets';
+import { resolveProductImage } from '../utils/assets';
 import { icons } from '../utils/icons';
 import {
   escapeHtml,
@@ -12,6 +12,13 @@ import {
 } from '../utils/persian';
 import { navigateTo } from '../router';
 import { showToast } from '../components/toast';
+import {
+  localizeBadge,
+  localizeBrandFa,
+  localizePolarity,
+  localizeProductName,
+  t,
+} from '../i18n';
 
 export function renderProductDetailPage(container: HTMLElement, slug: string): () => void {
   let disposed = false;
@@ -41,40 +48,54 @@ export function renderProductDetailPage(container: HTMLElement, slug: string): (
       const p = data.product;
       const active = data.activeDealer;
       currentProduct = p;
+      const pName = localizeProductName(p.nameFa);
+      const pBrandFa = localizeBrandFa(p.brandFa);
+      const pBadge = localizeBadge(p.badge);
+      const pPolarity = localizePolarity(p.polarity);
       const withScrap = s.hasScrapExchange;
       const displayPrice = withScrap
         ? Math.max(0, p.basePrice - p.scrapDiscountAmount)
         : p.basePrice;
 
       root.innerHTML = `
-        <nav class="breadcrumbs" aria-label="مسیر صفحه">
-          <a href="/">صفحه اصلی</a>
+        <nav class="breadcrumbs" aria-label="${t('مسیر صفحه', 'مسار الصفحة')}">
+          <a href="/">${t('صفحه اصلی', 'الرئيسية')}</a>
           <span>/</span>
-          <a href="/products">محصولات</a>
+          <a href="/products">${t('محصولات', 'المنتجات')}</a>
           <span>/</span>
-          <span>${escapeHtml(p.nameFa)}</span>
+          <span>${escapeHtml(pName)}</span>
         </nav>
 
         <div class="pdp-grid">
           <div class="pdp-gallery">
-            <div class="pdp-stage">
-              <img src="${getProductImage(p.imageVariant)}" alt="${escapeHtml(p.nameFa)}" id="pdp-main-img" />
+            <div class="pdp-stage" id="pdp-stage-box">
+              <img src="${escapeHtml(p.galleryUrls?.[0] ?? resolveProductImage(p))}" alt="${escapeHtml(pName)}" id="pdp-main-img" />
             </div>
-            <div class="angle-switcher" role="group" aria-label="زوایای محصول">
-              <button type="button" class="angle-btn ${p.imageVariant === 'hero34' ? 'is-active' : ''}" data-pdp-angle="hero34">سه‌رخ</button>
-              <button type="button" class="angle-btn ${p.imageVariant === 'front' ? 'is-active' : ''}" data-pdp-angle="front">روبرو</button>
-              <button type="button" class="angle-btn ${p.imageVariant === 'side' ? 'is-active' : ''}" data-pdp-angle="side">بغل</button>
-            </div>
+            ${
+              (p.galleryUrls?.length ?? 0) > 1
+                ? `<div class="angle-switcher pdp-gallery-thumbs" role="group" aria-label="${t('زوایای واقعی محصول', 'الزوايا الحقيقية للمنتج')}">
+                    ${p.galleryUrls!
+                      .map(
+                        (url, idx) => `
+                        <button type="button" class="angle-btn pdp-thumb-btn ${idx === 0 ? 'is-active' : ''}" data-pdp-gallery="${escapeHtml(url)}" aria-label="${t('نمای', 'زاوية')} ${toPersianDigits(idx + 1)}">
+                          <img src="${escapeHtml(url)}" alt="${escapeHtml(pName)} — ${t('نمای', 'زاوية')} ${toPersianDigits(idx + 1)}" loading="lazy" />
+                        </button>
+                      `,
+                      )
+                      .join('')}
+                  </div>`
+                : ''
+            }
           </div>
 
           <div class="pdp-info">
             <div class="pdp-meta-row">
-              <span class="cap-tag">${escapeHtml(p.brand)} · ${escapeHtml(p.brandFa)}</span>
-              <span class="cap-tag tabular">کد کالا: ${escapeHtml(p.sku)}</span>
-              ${p.badge ? `<span class="nearest-pill">${escapeHtml(p.badge)}</span>` : ''}
+              <span class="cap-tag">${escapeHtml(p.brand)} · ${escapeHtml(pBrandFa)}</span>
+              <span class="cap-tag tabular">${t('کد کالا:', 'رمز المنتج:')} ${escapeHtml(p.sku)}</span>
+              ${pBadge ? `<span class="nearest-pill">${escapeHtml(pBadge)}</span>` : ''}
             </div>
 
-            <h1 class="pdp-title">${escapeHtml(p.nameFa)}</h1>
+            <h1 class="pdp-title">${escapeHtml(pName)}</h1>
             <p class="pdp-desc">${escapeHtml(p.description)}</p>
 
             <ul class="pdp-highlights">
@@ -84,21 +105,32 @@ export function renderProductDetailPage(container: HTMLElement, slug: string): (
             <div class="pdp-buy-box">
               <div class="pdp-price-head">
                 <div>
-                  <div class="pdp-price-big tabular">${formatPrice(displayPrice)} <span>تومان</span></div>
+                  <div class="pdp-price-big tabular">${formatPrice(displayPrice)} <span>${t('تومان', 'تومان')}</span></div>
                   <div class="pdp-price-note tabular">
-                    ${withScrap ? `با احتساب کسر ${formatPrice(p.scrapDiscountAmount)} تومان باتری فرسوده` : 'قیمت بدون تحویل باتری فرسوده'}
+                    ${
+                      withScrap
+                        ? t(
+                            `با احتساب کسر ${formatPrice(p.scrapDiscountAmount)} تومان باتری فرسوده`,
+                            `شامل خصم ${formatPrice(p.scrapDiscountAmount)} تومان للبطارية القديمة`,
+                          )
+                        : t('قیمت بدون تحویل باتری فرسوده', 'السعر بدون تسليم البطارية القديمة')
+                    }
                   </div>
                 </div>
                 <span class="stock-pill tabular ${p.availableQty <= 0 ? 'is-out' : p.availableQty <= 2 ? 'is-low' : ''}">
-                  ${p.availableQty > 0 ? `موجود در شعبه (${toPersianDigits(p.availableQty)} عدد)` : 'ناموجود در شعبه فعال'}
+                  ${
+                    p.availableQty > 0
+                      ? t(`موجود در شعبه (${toPersianDigits(p.availableQty)} عدد)`, `متوفر في الفرع (${toPersianDigits(p.availableQty)} قطعة)`)
+                      : t('ناموجود در شعبه فعال', 'غير متوفر في الفرع النشط')
+                  }
                 </span>
               </div>
 
               <label class="scrap-toggle">
                 <input type="checkbox" id="pdp-scrap-check" ${withScrap ? 'checked' : ''} />
                 <span>
-                  <strong>محاسبه کسر باتری فرسوده (داغی)</strong>
-                  <small style="display:block;color:var(--muted-silver);">مبلغ ${formatPrice(p.scrapDiscountAmount)} تومان کسر می‌شود.</small>
+                  <strong>${t('محاسبه کسر باتری فرسوده (داغی)', 'احتساب خصم البطارية القديمة')}</strong>
+                  <small style="display:block;color:var(--muted-silver);">${t(`مبلغ ${formatPrice(p.scrapDiscountAmount)} تومان کسر می‌شود.`, `يتم خصم مبلغ ${formatPrice(p.scrapDiscountAmount)} تومان.`)}</small>
                 </span>
               </label>
 
@@ -107,23 +139,26 @@ export function renderProductDetailPage(container: HTMLElement, slug: string): (
                   ? `<div class="card-action-pair">
                       <button type="button" class="btn btn-primary" style="flex:1;" id="pdp-add-btn">
                         ${icons.cart({ size: 16 })}
-                        افزودن به سبد خرید
+                        ${t('افزودن به سبد خرید', 'أضف إلى سلة التسوق')}
                       </button>
-                      <button type="button" class="btn btn-secondary" id="pdp-buynow-btn">خرید فوری</button>
+                      <button type="button" class="btn btn-secondary" id="pdp-buynow-btn">${t('خرید فوری', 'شراء فوري')}</button>
                     </div>`
                   : p.alternativeDealer
                     ? `<div class="alt-dealer-box">
-                        <span>این محصول در شعبه فعال ناموجود است، اما در <strong>${escapeHtml(p.alternativeDealer.name)}</strong> (${formatDistanceKm(p.alternativeDealer.distanceKm)}) موجود است.</span>
+                        <span>${t(
+                          `این محصول در شعبه فعال ناموجود است، اما در <strong>${escapeHtml(p.alternativeDealer.name)}</strong> (${formatDistanceKm(p.alternativeDealer.distanceKm)}) موجود است.`,
+                          `هذا المنتج غير متوفر في الفرع النشط، ولكنه متوفر لدى <strong>${escapeHtml(p.alternativeDealer.name)}</strong> (${formatDistanceKm(p.alternativeDealer.distanceKm)}).`,
+                        )}</span>
                         <button type="button" class="btn btn-primary btn-sm" data-switch-dealer="${escapeHtml(p.alternativeDealer.id)}">
-                          انتخاب شعبه جایگزین و خرید
+                          ${t('انتخاب شعبه جایگزین و خرید', 'اختيار الفرع البديل والشراء')}
                         </button>
                       </div>`
-                    : `<button type="button" class="btn btn-secondary" disabled>در شبکه نمایندگان ناموجود</button>`
+                    : `<button type="button" class="btn btn-secondary" disabled>${t('در شبکه نمایندگان ناموجود', 'غير متوفر لدى شبكة الوكلاء')}</button>`
               }
 
               <div class="pdp-dealer-ref">
                 ${icons.pin({ size: 14 })}
-                <span>ارسال از: <strong>${escapeHtml(active.name)}</strong> (${formatDistanceKm(active.distanceKm)})</span>
+                <span>${t('ارسال از:', 'الشحن من:')} <strong>${escapeHtml(active.name)}</strong> (${formatDistanceKm(active.distanceKm)})</span>
               </div>
             </div>
           </div>
@@ -131,20 +166,20 @@ export function renderProductDetailPage(container: HTMLElement, slug: string): (
 
         <div class="pdp-sections-grid">
           <div class="spec-ledger">
-            <h2 class="sub-section-title">مشخصات فنی</h2>
+            <h2 class="sub-section-title">${t('مشخصات فنی', 'المواصفات الفنية')}</h2>
             <dl class="ledger-rows">
-              <div><dt>برند سازنده</dt><dd>${escapeHtml(p.brand)} (${escapeHtml(p.brandFa)})</dd></div>
-              <div><dt>ظرفیت اسمی</dt><dd class="tabular">${toPersianDigits(p.amperage)} آمپر ساعت</dd></div>
-              <div><dt>ولتاژ</dt><dd class="tabular">${toPersianDigits(p.voltage)} ولت</dd></div>
-              ${p.cca > 0 ? `<div><dt>جریان استارت سرد (CCA)</dt><dd class="tabular">${toPersianDigits(p.cca)} آمپر</dd></div>` : ''}
-              <div><dt>جهت قطب</dt><dd>قطب ${escapeHtml(p.polarity)}</dd></div>
-              <div><dt>ابعاد فیزیکی</dt><dd class="tabular" dir="ltr">${escapeHtml(p.dimensions)}</dd></div>
-              <div><dt>مدت گارانتی</dt><dd class="tabular">${toPersianDigits(p.warrantyMonths)} ماه تعویض معتبر</dd></div>
+              <div><dt>${t('برند سازنده', 'العلامة المصنعة')}</dt><dd>${escapeHtml(p.brand)} (${escapeHtml(pBrandFa)})</dd></div>
+              <div><dt>${t('ظرفیت اسمی', 'السعة الاسمية')}</dt><dd class="tabular">${toPersianDigits(p.amperage)} ${t('آمپر ساعت', 'أمبير ساعة')}</dd></div>
+              <div><dt>${t('ولتاژ', 'الجهد')}</dt><dd class="tabular">${toPersianDigits(p.voltage)} ${t('ولت', 'فولت')}</dd></div>
+              ${p.cca > 0 ? `<div><dt>${t('جریان استارت سرد (CCA)', 'تيار البدء البارد (CCA)')}</dt><dd class="tabular">${toPersianDigits(p.cca)} ${t('آمپر', 'أمبير')}</dd></div>` : ''}
+              <div><dt>${t('جهت قطب', 'اتجاه القطب')}</dt><dd>${t('قطب', 'قطب')} ${escapeHtml(pPolarity)}</dd></div>
+              <div><dt>${t('ابعاد فیزیکی', 'الأبعاد الفيزيائية')}</dt><dd class="tabular" dir="ltr">${escapeHtml(p.dimensions)}</dd></div>
+              <div><dt>${t('مدت گارانتی', 'مدة الضمان')}</dt><dd class="tabular">${toPersianDigits(p.warrantyMonths)} ${t('ماه تعویض معتبر', 'شهراً ضمان استبدال معتمد')}</dd></div>
             </dl>
           </div>
 
           <div class="spec-ledger">
-            <h2 class="sub-section-title">خودروهای سازگار</h2>
+            <h2 class="sub-section-title">${t('خودروهای سازگار', 'السيارات المتوافقة')}</h2>
             ${
               data.compatibleVehicles.length > 0
                 ? `<div class="compat-chips">
@@ -154,21 +189,21 @@ export function renderProductDetailPage(container: HTMLElement, slug: string): (
                       <a href="/finder?model=${encodeURIComponent(v.id)}" class="compat-chip">
                         ${icons.car({ size: 14 })}
                         <span>${escapeHtml(v.nameFa)}</span>
-                        ${v.isUpgrade ? '<small>ارتقا</small>' : ''}
+                        ${v.isUpgrade ? `<small>${t('ارتقا', 'ترقية')}</small>` : ''}
                       </a>
                     `,
                       )
                       .join('')}
                   </div>`
-                : `<p style="color:var(--steel-gray);font-size:0.88rem;">مناسب کاربری‌های تجاری، صنعتی یا موتورسیکلت مطابق مشخصات فنی.</p>`
+                : `<p style="color:var(--steel-gray);font-size:0.88rem;">${t('مناسب کاربری‌های تجاری، صنعتی یا موتورسیکلت مطابق مشخصات فنی.', 'مناسبة للاستخدامات التجارية أو الصناعية وفق المواصفات الفنية.')}</p>`
             }
           </div>
         </div>
 
         <div class="dealer-stock-table-wrap">
           <div class="section-head" style="margin-bottom:16px;">
-            <h2 class="sub-section-title">موجودی زنده در نزدیک‌ترین نمایندگی‌ها</h2>
-            <a href="/dealers" class="btn btn-ghost btn-sm">مشاهده نقشه کامل</a>
+            <h2 class="sub-section-title">${t('موجودی زنده در نزدیک‌ترین نمایندگی‌ها', 'المخزون المباشر لدى أقرب الوكلاء')}</h2>
+            <a href="/dealers" class="btn btn-ghost btn-sm">${t('مشاهده نقشه کامل', 'عرض الخريطة الكاملة')}</a>
           </div>
           <div class="dealer-stock-list">
             ${data.dealerAvailability
@@ -180,19 +215,19 @@ export function renderProductDetailPage(container: HTMLElement, slug: string): (
                     <div>
                       <strong class="dealer-row-name">
                         ${escapeHtml(row.dealerName)}
-                        ${row.isNearest ? '<span class="nearest-inline-tag">نزدیک‌ترین</span>' : ''}
+                        ${row.isNearest ? `<span class="nearest-inline-tag">${t('نزدیک‌ترین', 'الأقرب')}</span>` : ''}
                       </strong>
                       <div class="dealer-row-addr">${escapeHtml(row.address)}</div>
                     </div>
                     <div class="tabular dealer-stock-meta">
                       <span>${formatDistanceKm(row.distanceKm)}</span>
                       <span class="stock-pill ${row.stockQty <= 0 ? 'is-out' : row.stockQty <= 2 ? 'is-low' : ''}">
-                        ${row.stockQty > 0 ? `${toPersianDigits(row.stockQty)} عدد` : 'ناموجود'}
+                        ${row.stockQty > 0 ? t(`${toPersianDigits(row.stockQty)} عدد`, `${toPersianDigits(row.stockQty)} قطعة`) : t('ناموجود', 'غير متوفر')}
                       </span>
                       ${
                         row.isActive
-                          ? '<span class="active-branch-text">شعبه فعال</span>'
-                          : `<button type="button" class="btn btn-secondary btn-sm" data-switch-dealer="${escapeHtml(row.dealerId)}">انتخاب شعبه</button>`
+                          ? `<span class="active-branch-text">${t('شعبه فعال', 'الفرع النشط')}</span>`
+                          : `<button type="button" class="btn btn-secondary btn-sm" data-switch-dealer="${escapeHtml(row.dealerId)}">${t('انتخاب شعبه', 'اختيار الفرع')}</button>`
                       }
                     </div>
                   </div>
@@ -214,16 +249,17 @@ export function renderProductDetailPage(container: HTMLElement, slug: string): (
 
   const onClick = (e: Event) => {
     const t = e.target as HTMLElement;
-    const angleBtn = t.closest<HTMLElement>('[data-pdp-angle]');
-    if (angleBtn) {
+    const galleryBtn = t.closest<HTMLElement>('[data-pdp-gallery]');
+    if (galleryBtn) {
       const img = container.querySelector<HTMLImageElement>('#pdp-main-img')!;
-      img.style.opacity = '0.25';
+      const nextUrl = galleryBtn.dataset.pdpGallery!;
+      img.style.opacity = '0.2';
       window.setTimeout(() => {
-        img.src = getProductImage(angleBtn.dataset.pdpAngle as Product['imageVariant']);
+        img.src = nextUrl;
         img.style.opacity = '1';
       }, 120);
-      container.querySelectorAll('[data-pdp-angle]').forEach((b) => b.classList.remove('is-active'));
-      angleBtn.classList.add('is-active');
+      container.querySelectorAll('[data-pdp-gallery]').forEach((b) => b.classList.remove('is-active'));
+      galleryBtn.classList.add('is-active');
       return;
     }
 

@@ -5,22 +5,59 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { getDb, getDbPath, withTransaction } from './db.ts';
 import { seedIfEmpty } from './seed.ts';
+import { syncOfficialCatalog } from './catalogSync.ts';
 import { resolveIpLocation } from './geoip.ts';
-import { findAlternativeDealer, getRankedDealers, checkIsOpenNow } from './spatial.ts';
-import { createDealerToken, generateOtpCode, hashSecret, verifyDealerToken } from './auth.ts';
+import {
+  calculateDistanceKm,
+  findAlternativeDealer,
+  getRankedDealers,
+  checkIsOpenNow,
+} from './spatial.ts';
+import {
+  createDealerToken,
+  generateOtpCode,
+  hashSecret,
+  isDevelopmentMode,
+  verifyDealerToken,
+  verifySecret,
+} from './auth.ts';
 
 const PORT = Number(process.env.PORT || 3001);
+const HOST = process.env.HOST || '127.0.0.1';
 const MAX_BODY_BYTES = 64 * 1024;
+const MAX_ONSITE_RADIUS_KM = 80;
+const MAX_RATE_BUCKETS = 10_000;
 const DIST_DIR = path.resolve(process.cwd(), 'dist');
 
 const db = getDb();
 seedIfEmpty(db);
+syncOfficialCatalog(db);
 
-// Simple in-memory rate limiter for auth/write endpoints
+// Simple in-memory rate limiter with periodic expiry cleanup & cap
 const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+
+function pruneRateBuckets(now = Date.now()): void {
+  for (const [k, v] of rateBuckets) {
+    if (now > v.resetAt) rateBuckets.delete(k);
+  }
+  if (rateBuckets.size > MAX_RATE_BUCKETS) {
+    const overflow = rateBuckets.size - MAX_RATE_BUCKETS;
+    let removed = 0;
+    for (const k of rateBuckets.keys()) {
+      rateBuckets.delete(k);
+      removed += 1;
+      if (removed >= overflow) break;
+    }
+  }
+}
+
+setInterval(() => pruneRateBuckets(), 60_000).unref();
 
 function checkRateLimit(key: string, maxRequests: number, windowMs: number): boolean {
   const now = Date.now();
+  if (rateBuckets.size > MAX_RATE_BUCKETS) {
+    pruneRateBuckets(now);
+  }
   const bucket = rateBuckets.get(key);
   if (!bucket || now > bucket.resetAt) {
     rateBuckets.set(key, { count: 1, resetAt: now + windowMs });
@@ -31,12 +68,26 @@ function checkRateLimit(key: string, maxRequests: number, windowMs: number): boo
   return true;
 }
 
+const SECURITY_HEADERS: Record<string, string> = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Permissions-Policy': 'geolocation=(self), camera=(), microphone=()',
+};
+
+function isTokenRevoked(jti: string): boolean {
+  const row = db
+    .prepare('SELECT 1 FROM revoked_tokens WHERE jti = ? AND expires_at > ?')
+    .get(jti, Date.now());
+  return Boolean(row);
+}
+
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
   const payload = JSON.stringify(body);
   res.writeHead(status, {
+    ...SECURITY_HEADERS,
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
-    'X-Content-Type-Options': 'nosniff',
   });
   res.end(payload);
 }
@@ -122,9 +173,40 @@ function parseNumber(value: string | null, fallback: number): number {
 }
 
 function getClientKey(req: IncomingMessage): string {
-  const xff = req.headers['x-forwarded-for'];
-  if (typeof xff === 'string' && xff.trim()) return xff.split(',')[0].trim();
+  if (process.env.TRUST_PROXY === 'true') {
+    const cf = req.headers['cf-connecting-ip'];
+    if (typeof cf === 'string' && cf.trim()) return cf.trim();
+    const xff = req.headers['x-forwarded-for'];
+    if (typeof xff === 'string' && xff.trim()) return xff.split(',')[0].trim();
+  }
   return req.socket.remoteAddress ?? 'local';
+}
+
+function safeDecodeParam(raw: string): string {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    throw new HttpError(400, 'INVALID_URL_ENCODING', 'نشانی درخواست نامعتبر است.');
+  }
+}
+
+function maskName(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'خریدار';
+  return parts
+    .map((p) => (p.length <= 2 ? `${p[0]}*` : `${p.slice(0, 2)}${'*'.repeat(Math.min(4, p.length - 2))}`))
+    .join(' ');
+}
+
+function maskPhone(phone: string): string {
+  if (phone.length < 7) return '***';
+  return `${phone.slice(0, 4)}***${phone.slice(-2)}`;
+}
+
+function maskAddress(address: string): string {
+  const trimmed = address.trim();
+  if (trimmed.length <= 8) return 'برای مشاهده آدرس کامل شماره موبایل خریدار را تایید کنید.';
+  return `${trimmed.slice(0, 10)} ... (برای نمایش کامل شماره موبایل را تایید کنید)`;
 }
 
 interface ProductRow {
@@ -147,6 +229,9 @@ interface ProductRow {
   description: string;
   highlights_json: string;
   image_variant: string;
+  image_url?: string | null;
+  gallery_json?: string | null;
+  is_featured?: number | null;
 }
 
 function formatProduct(row: ProductRow) {
@@ -155,6 +240,18 @@ function formatProduct(row: ProductRow) {
     highlights = JSON.parse(row.highlights_json) as string[];
   } catch {
     highlights = [];
+  }
+  let galleryUrls: string[] = [];
+  if (row.gallery_json) {
+    try {
+      const parsed = JSON.parse(row.gallery_json);
+      if (Array.isArray(parsed)) galleryUrls = parsed.filter((u): u is string => typeof u === 'string' && u.length > 0);
+    } catch {
+      galleryUrls = [];
+    }
+  }
+  if (galleryUrls.length === 0 && row.image_url) {
+    galleryUrls = [row.image_url];
   }
   return {
     id: row.id,
@@ -176,6 +273,9 @@ function formatProduct(row: ProductRow) {
     description: row.description,
     highlights,
     imageVariant: row.image_variant,
+    imageUrl: row.image_url ?? null,
+    galleryUrls,
+    isFeatured: Boolean(row.is_featured),
   };
 }
 
@@ -300,46 +400,90 @@ function serveStaticSpa(req: IncomingMessage, res: ServerResponse, pathname: str
     return;
   }
 
-  const normalized = path.normalize(pathname).replace(/^(\.\.[/\\])+/, '');
-  const candidate = path.join(DIST_DIR, normalized);
+  let decodedPath: string;
+  try {
+    decodedPath = decodeURIComponent(pathname);
+  } catch {
+    fail(res, 400, 'INVALID_PATH', 'مسیر درخواستی معتبر نیست.');
+    return;
+  }
+
+  const candidate = path.resolve(DIST_DIR, `.${path.sep}${decodedPath}`);
+  const isInsideDist =
+    candidate === DIST_DIR || candidate.startsWith(`${DIST_DIR}${path.sep}`);
 
   if (
-    candidate.startsWith(DIST_DIR) &&
-    pathname !== '/' &&
+    isInsideDist &&
+    decodedPath !== '/' &&
     fs.existsSync(candidate) &&
     fs.statSync(candidate).isFile()
   ) {
     const ext = path.extname(candidate).toLowerCase();
     const mime = MIME_TYPES[ext] ?? 'application/octet-stream';
     const stat = fs.statSync(candidate);
+    const isHashedAsset = candidate.startsWith(`${path.join(DIST_DIR, 'assets')}${path.sep}`);
+    const cacheControl = isHashedAsset
+      ? 'public, max-age=31536000, immutable'
+      : ext === '.html'
+        ? 'no-cache'
+        : 'public, max-age=86400';
 
     if (ext === '.mp4' && req.headers.range) {
-      const match = /bytes=(\d+)-(\d*)/.exec(req.headers.range);
-      if (match) {
-        const start = Number(match[1]);
-        const end = match[2] ? Math.min(Number(match[2]), stat.size - 1) : stat.size - 1;
-        res.writeHead(206, {
-          'Content-Type': mime,
-          'Content-Range': `bytes ${start}-${end}/${stat.size}`,
-          'Accept-Ranges': 'bytes',
-          'Content-Length': end - start + 1,
-        });
-        fs.createReadStream(candidate, { start, end }).pipe(res);
+      const match = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range.trim());
+      if (!match || (match[1] === '' && match[2] === '')) {
+        res.writeHead(416, { ...SECURITY_HEADERS, 'Content-Range': `bytes */${stat.size}` });
+        res.end();
         return;
       }
+      const start = match[1] === '' ? Math.max(0, stat.size - Number(match[2])) : Number(match[1]);
+      const end =
+        match[1] === ''
+          ? stat.size - 1
+          : match[2] === ''
+            ? stat.size - 1
+            : Math.min(Number(match[2]), stat.size - 1);
+
+      if (
+        !Number.isInteger(start) ||
+        !Number.isInteger(end) ||
+        start < 0 ||
+        end < start ||
+        start >= stat.size
+      ) {
+        res.writeHead(416, { ...SECURITY_HEADERS, 'Content-Range': `bytes */${stat.size}` });
+        res.end();
+        return;
+      }
+
+      res.writeHead(206, {
+        ...SECURITY_HEADERS,
+        'Content-Type': mime,
+        'Content-Range': `bytes ${start}-${end}/${stat.size}`,
+        'Accept-Ranges': 'bytes',
+        'Content-Length': end - start + 1,
+        'Cache-Control': cacheControl,
+      });
+      fs.createReadStream(candidate, { start, end }).pipe(res);
+      return;
     }
 
     res.writeHead(200, {
+      ...SECURITY_HEADERS,
       'Content-Type': mime,
       'Content-Length': stat.size,
       'Accept-Ranges': ext === '.mp4' ? 'bytes' : 'none',
+      'Cache-Control': cacheControl,
     });
     fs.createReadStream(candidate).pipe(res);
     return;
   }
 
   const html = fs.readFileSync(indexFile);
-  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+  res.writeHead(200, {
+    ...SECURITY_HEADERS,
+    'Content-Type': 'text/html; charset=utf-8',
+    'Cache-Control': 'no-cache',
+  });
   res.end(html);
 }
 
@@ -349,6 +493,16 @@ const VALID_DEALER_TRANSITIONS = new Set([
   'READY_FOR_PICKUP',
   'COMPLETED',
 ]);
+
+const ORDER_ALLOWED_NEXT: Record<string, Set<string>> = {
+  PENDING_PAYMENT: new Set(['ACCEPTED_BY_DEALER']),
+  PAID: new Set(['ACCEPTED_BY_DEALER']),
+  ASSIGNED_TO_DEALER: new Set(['ACCEPTED_BY_DEALER']),
+  ACCEPTED_BY_DEALER: new Set(['DISPATCHED', 'READY_FOR_PICKUP', 'COMPLETED']),
+  DISPATCHED: new Set(['COMPLETED']),
+  READY_FOR_PICKUP: new Set(['COMPLETED']),
+  COMPLETED: new Set(),
+};
 
 async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): Promise<void> {
   const method = req.method ?? 'GET';
@@ -421,7 +575,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
   // 5. Single Dealer + Full Inventory
   const dealerMatch = pathname.match(/^\/api\/v1\/dealers\/([^/]+)$/);
   if (method === 'GET' && dealerMatch) {
-    const id = decodeURIComponent(dealerMatch[1]);
+    const id = safeDecodeParam(dealerMatch[1]);
     const dealer = db
       .prepare(
         `SELECT d.id, d.code, d.city_id AS cityId, d.province_id AS provinceId,
@@ -459,7 +613,11 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
         supportsOnsiteInstall: Boolean(dealer.supportsOnsiteInstall),
         supportsScrapExchange: Boolean(dealer.supportsScrapExchange),
         isHeadquarters: Boolean(dealer.isHeadquarters),
-        isOpenNow: checkIsOpenNow(Number(dealer.openHour), Number(dealer.closeHour)),
+        isOpenNow: checkIsOpenNow(
+          Number(dealer.openHour),
+          Number(dealer.closeHour),
+          String(dealer.workingHours ?? ''),
+        ),
       },
       inventory: inventory.map((row) => ({
         ...formatProduct(row),
@@ -480,6 +638,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
     const brand = url.searchParams.get('brand') || 'all';
     const ampRange = url.searchParams.get('ampRange') || 'all';
     const inStockOnly = url.searchParams.get('inStockOnly') === 'true';
+    const featuredOnly = url.searchParams.get('featuredOnly') === 'true';
     const search = normalizeFa(url.searchParams.get('search') || '');
     const sort = url.searchParams.get('sort') || 'featured';
 
@@ -501,9 +660,10 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
       if (brand !== 'all' && p.brand.toLowerCase() !== brand.toLowerCase()) return false;
       if (ampRange === 'small' && p.amperage > 55) return false;
       if (ampRange === 'mid' && (p.amperage < 60 || p.amperage > 66)) return false;
-      if (ampRange === 'high' && (p.amperage < 70 || p.amperage > 74)) return false;
+      if (ampRange === 'high' && (p.amperage < 70 || p.amperage > 90)) return false;
       if (ampRange === 'heavy' && p.amperage < 100) return false;
       if (inStockOnly && p.availableQty <= 0) return false;
+      if (featuredOnly && !p.isFeatured) return false;
       if (search) {
         const hay = normalizeFa(`${p.nameFa} ${p.brand} ${p.brandFa} ${p.sku} ${p.amperage} آمپر`);
         if (!hay.includes(search)) return false;
@@ -516,10 +676,10 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
     else if (sort === 'amp_asc') items.sort((a, b) => a.amperage - b.amperage);
     else if (sort === 'amp_desc') items.sort((a, b) => b.amperage - a.amperage);
     else {
-      // Featured: TURBOmax first, then in-stock items
+      // Featured: DB-flagged best-sellers/flagships first, then TURBOmax, then in-stock items
       items.sort((a, b) => {
-        const aScore = (a.brand === 'TURBOmax' ? 10 : 0) + (a.availableQty > 0 ? 5 : 0);
-        const bScore = (b.brand === 'TURBOmax' ? 10 : 0) + (b.availableQty > 0 ? 5 : 0);
+        const aScore = (a.isFeatured ? 50 : 0) + (a.brand === 'TURBOmax' ? 10 : 0) + (a.availableQty > 0 ? 5 : 0);
+        const bScore = (b.isFeatured ? 50 : 0) + (b.brand === 'TURBOmax' ? 10 : 0) + (b.availableQty > 0 ? 5 : 0);
         if (bScore !== aScore) return bScore - aScore;
         return b.amperage - a.amperage;
       });
@@ -532,7 +692,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
   // 7. Single Product Detail Page (by slug or id)
   const productMatch = pathname.match(/^\/api\/v1\/products\/([^/]+)$/);
   if (method === 'GET' && productMatch) {
-    const key = decodeURIComponent(productMatch[1]);
+    const key = safeDecodeParam(productMatch[1]);
     const row = db
       .prepare('SELECT * FROM products WHERE slug = ? OR id = ?')
       .get(key, key) as ProductRow | undefined;
@@ -664,9 +824,9 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
     return;
   }
 
-  // 9. Request OTP
+  // 9. Request OTP (per-IP and per-phone rate limits)
   if (method === 'POST' && pathname === '/api/v1/auth/request-otp') {
-    if (!checkRateLimit(`otp:${getClientKey(req)}`, 20, 60_000)) {
+    if (!checkRateLimit(`otp:ip:${getClientKey(req)}`, 15, 60_000)) {
       fail(res, 429, 'RATE_LIMITED', 'تعداد درخواست‌های کد تایید بیش از حد مجاز است.');
       return;
     }
@@ -674,6 +834,10 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
     const phone = normalizePhone(String(body.phone ?? ''));
     if (!isValidIranMobile(phone)) {
       fail(res, 400, 'INVALID_PHONE', 'شماره موبایل معتبر وارد کنید (مثلاً 09141234567).');
+      return;
+    }
+    if (!checkRateLimit(`otp:phone:${phone}`, 5, 10 * 60_000)) {
+      fail(res, 429, 'RATE_LIMITED', 'برای این شماره موبایل بیش از حد کد تایید درخواست شده است. لطفاً کمی بعد تلاش کنید.');
       return;
     }
     const code = generateOtpCode();
@@ -690,12 +854,12 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
     ok(res, {
       sent: true,
       expiresInSec: 300,
-      ...(process.env.NODE_ENV !== 'production' ? { devHintCode: code } : {}),
+      ...(isDevelopmentMode() ? { devHintCode: code } : {}),
     });
     return;
   }
 
-  // 10. Create Order (Atomic SQLite Transaction + Inventory Decrement + Auto Warranty)
+  // 10. Create Order (Atomic SQLite Transaction + OTP Verify + Inventory Decrement + Auto Warranties)
   if (method === 'POST' && pathname === '/api/v1/orders') {
     if (!checkRateLimit(`order:${getClientKey(req)}`, 15, 60_000)) {
       fail(res, 429, 'RATE_LIMITED', 'تعداد درخواست ثبت سفارش بیش از حد مجاز است.');
@@ -713,6 +877,8 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
       deliverySlot?: string;
       hasScrapExchange?: boolean;
       notes?: string;
+      userLat?: number;
+      userLng?: number;
       items?: Array<{ productId?: string; quantity?: number }>;
     }>(req);
 
@@ -729,6 +895,8 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
     const deliverySlot = String(body.deliverySlot ?? '').trim() || 'ارسال فوری (۲ تا ۳ ساعت آینده)';
     const hasScrapExchange = Boolean(body.hasScrapExchange);
     const notes = String(body.notes ?? '').trim().slice(0, 400);
+    const userLat = Number.isFinite(Number(body.userLat)) ? Number(body.userLat) : null;
+    const userLng = Number.isFinite(Number(body.userLng)) ? Number(body.userLng) : null;
     const rawItems = Array.isArray(body.items) ? body.items : [];
 
     if (!dealerId) {
@@ -752,32 +920,50 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
       return;
     }
 
-    // Verify OTP
-    const otpRow = db
-      .prepare('SELECT code_hash, expires_at, attempts FROM otp_codes WHERE phone = ?')
-      .get(customerPhone) as { code_hash: string; expires_at: number; attempts: number } | undefined;
-
-    const devBypass = process.env.NODE_ENV !== 'production' && otpCode === '1234';
-    if (!devBypass) {
-      if (!otpRow || Date.now() > otpRow.expires_at) {
-        fail(res, 400, 'OTP_EXPIRED', 'کد تایید منقضی شده یا درخواست نشده است.');
+    // Merge duplicate productIds before validating quantity cap & inventory
+    const mergedItemsMap = new Map<string, number>();
+    for (const entry of rawItems) {
+      const productId = String(entry.productId ?? '').trim();
+      const qty = Math.floor(Number(entry.quantity ?? 0));
+      if (!productId || !Number.isFinite(qty) || qty < 1) {
+        fail(res, 400, 'INVALID_ITEM', 'تعداد یا شناسه محصول نامعتبر است.');
         return;
       }
-      if (otpRow.attempts >= 5) {
-        fail(res, 429, 'OTP_LOCKED', 'تعداد تلاش‌های اشتباه زیاد است. دوباره کد تایید بگیرید.');
+      const nextQty = (mergedItemsMap.get(productId) ?? 0) + qty;
+      if (nextQty > 20) {
+        fail(res, 400, 'INVALID_ITEM', 'حداکثر تعداد مجاز برای هر محصول در یک سفارش ۲۰ عدد است.');
         return;
       }
-      if (hashSecret(otpCode) !== otpRow.code_hash) {
-        db.prepare('UPDATE otp_codes SET attempts = attempts + 1 WHERE phone = ?').run(customerPhone);
-        fail(res, 400, 'OTP_INVALID', 'کد تایید واردشده نادرست است.');
-        return;
-      }
+      mergedItemsMap.set(productId, nextQty);
     }
 
+    const devBypass = isDevelopmentMode() && otpCode === '1234';
+
     const orderDto = withTransaction(db, () => {
+      // Atomic OTP verification & consumption inside transaction (prevents race condition)
+      if (!devBypass) {
+        const otpRow = db
+          .prepare('SELECT code_hash, expires_at, attempts FROM otp_codes WHERE phone = ?')
+          .get(customerPhone) as { code_hash: string; expires_at: number; attempts: number } | undefined;
+
+        if (!otpRow || Date.now() > otpRow.expires_at) {
+          throw new HttpError(400, 'OTP_EXPIRED', 'کد تایید منقضی شده یا درخواست نشده است.');
+        }
+        if (otpRow.attempts >= 5) {
+          throw new HttpError(429, 'OTP_LOCKED', 'تعداد تلاش‌های اشتباه زیاد است. دوباره کد تایید بگیرید.');
+        }
+        const check = verifySecret(otpCode, otpRow.code_hash);
+        if (!check.valid) {
+          db.prepare('UPDATE otp_codes SET attempts = attempts + 1 WHERE phone = ?').run(customerPhone);
+          throw new HttpError(400, 'OTP_INVALID', 'کد تایید واردشده نادرست است.');
+        }
+      }
+
       const dealer = db
         .prepare(
-          `SELECT d.id, d.name, d.address, d.phone, d.lat, d.lng, c.name_fa AS city_name
+          `SELECT d.id, d.name, d.address, d.phone, d.lat, d.lng,
+                  d.supports_onsite_install, d.supports_scrap_exchange,
+                  c.name_fa AS city_name
            FROM dealers d
            JOIN cities c ON c.id = d.city_id
            WHERE d.id = ? AND d.is_active = 1`,
@@ -789,11 +975,41 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
           phone: string;
           lat: number;
           lng: number;
+          supports_onsite_install: number;
+          supports_scrap_exchange: number;
           city_name: string;
         } | undefined;
 
       if (!dealer) {
         throw new HttpError(404, 'DEALER_NOT_FOUND', 'نمایندگی انتخاب‌شده یافت نشد.');
+      }
+
+      if (fulfillmentType === 'onsite_install') {
+        if (!dealer.supports_onsite_install) {
+          throw new HttpError(
+            400,
+            'ONSITE_NOT_SUPPORTED',
+            'نمایندگی انتخاب‌شده سرویس نصب سیار ندارد. لطفاً تحویل حضوری را انتخاب کنید.',
+          );
+        }
+        if (userLat !== null && userLng !== null) {
+          const distKm = calculateDistanceKm(userLat, userLng, dealer.lat, dealer.lng);
+          if (distKm > MAX_ONSITE_RADIUS_KM) {
+            throw new HttpError(
+              400,
+              'OUT_OF_ONSITE_RADIUS',
+              `فاصله موقعیت شما تا ${dealer.name} (${Math.round(distKm)} کیلومتر) خارج از محدوده پوشش نصب سیار است. لطفاً تحویل حضوری یا شعبه نزدیک‌تر را انتخاب کنید.`,
+            );
+          }
+        }
+      }
+
+      if (hasScrapExchange && !dealer.supports_scrap_exchange) {
+        throw new HttpError(
+          400,
+          'SCRAP_NOT_SUPPORTED',
+          'نمایندگی انتخاب‌شده امکان تحویل باتری فرسوده (داغی) ندارد.',
+        );
       }
 
       let subtotal = 0;
@@ -808,13 +1024,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
         unitPrice: number;
       }> = [];
 
-      for (const entry of rawItems) {
-        const productId = String(entry.productId ?? '').trim();
-        const qty = Math.floor(Number(entry.quantity ?? 0));
-        if (!productId || !Number.isFinite(qty) || qty < 1 || qty > 20) {
-          throw new HttpError(400, 'INVALID_ITEM', 'تعداد یا شناسه محصول نامعتبر است.');
-        }
-
+      for (const [productId, qty] of mergedItemsMap.entries()) {
         const product = db
           .prepare('SELECT * FROM products WHERE id = ?')
           .get(productId) as ProductRow | undefined;
@@ -860,7 +1070,8 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
       const rand = crypto.randomInt(100000, 999999);
       const orderNumber = `AZR-${rand}`;
       const warrantyCode = `AZW-1405-${crypto.randomInt(2000, 9999)}${String(rand).slice(-2)}`;
-      const status = paymentMethod === 'online' ? 'PAID' : 'ASSIGNED_TO_DEALER';
+      // Never mark unverified online payments as PAID without a real payment gateway callback
+      const status = paymentMethod === 'online' ? 'PENDING_PAYMENT' : 'ASSIGNED_TO_DEALER';
       const resolvedAddress =
         fulfillmentType === 'onsite_install' ? deliveryAddress : dealer.address;
 
@@ -914,34 +1125,44 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
         );
       }
 
-      // Auto-create digital warranty certificate for primary battery in the order
-      const mainItem = validatedItems[0];
-      const expiresAt = new Date();
-      expiresAt.setMonth(expiresAt.getMonth() + mainItem.warrantyMonths);
-      const serialNumber = `${mainItem.brand.slice(0, 2).toUpperCase()}${mainItem.amperage}-${rand}`;
-      db.prepare(
+      // Issue digital warranty certificates for EVERY battery unit in the order
+      const insertWarranty = db.prepare(
         `INSERT INTO warranties (
            warranty_code, serial_number, product_id, product_name, amperage,
            dealer_id, dealer_name, customer_name, customer_phone, vehicle_info,
            activated_at, expires_at, order_number, status
          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE')`,
-      ).run(
-        warrantyCode,
-        serialNumber,
-        mainItem.productId,
-        mainItem.productName,
-        mainItem.amperage,
-        dealer.id,
-        dealer.name,
-        customerName,
-        customerPhone,
-        'ثبت‌شده هم‌زمان با سفارش آنلاین',
-        nowIso,
-        expiresAt.toISOString(),
-        orderNumber,
       );
+      let unitSeq = 0;
+      for (const item of validatedItems) {
+        for (let u = 0; u < item.quantity; u += 1) {
+          const itemWarrantyCode =
+            unitSeq === 0
+              ? warrantyCode
+              : `AZW-1405-${crypto.randomInt(2000, 9999)}${String(rand).slice(-2)}-${unitSeq + 1}`;
+          const serialNumber = `${item.brand.slice(0, 2).toUpperCase()}${item.amperage}-${rand}-${unitSeq + 1}`;
+          const expiresAt = new Date();
+          expiresAt.setMonth(expiresAt.getMonth() + item.warrantyMonths);
+          insertWarranty.run(
+            itemWarrantyCode,
+            serialNumber,
+            item.productId,
+            item.productName,
+            item.amperage,
+            dealer.id,
+            dealer.name,
+            customerName,
+            customerPhone,
+            'ثبت‌شده هم‌زمان با سفارش آنلاین',
+            nowIso,
+            expiresAt.toISOString(),
+            orderNumber,
+          );
+          unitSeq += 1;
+        }
+      }
 
-      // Clear used OTP
+      // Clear used OTP inside the same transaction
       db.prepare('DELETE FROM otp_codes WHERE phone = ?').run(customerPhone);
 
       const createdRow = db
@@ -954,10 +1175,14 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
     return;
   }
 
-  // 11. Track Order
+  // 11. Track Order (rate-limited; masks PII unless verified with phone or authorized dealer token)
   const orderMatch = pathname.match(/^\/api\/v1\/orders\/([^/]+)$/);
   if (method === 'GET' && orderMatch) {
-    const orderNumber = decodeURIComponent(orderMatch[1]).trim().toUpperCase();
+    if (!checkRateLimit(`order-get:${getClientKey(req)}`, 20, 60_000)) {
+      fail(res, 429, 'RATE_LIMITED', 'تعداد درخواست‌های پیگیری سفارش بیش از حد مجاز است.');
+      return;
+    }
+    const orderNumber = safeDecodeParam(orderMatch[1]).trim().toUpperCase();
     const row = db
       .prepare('SELECT * FROM orders WHERE UPPER(order_number) = ?')
       .get(orderNumber) as Record<string, unknown> | undefined;
@@ -967,12 +1192,37 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
       return;
     }
 
-    ok(res, { order: getOrderDto(row) });
+    const dto = getOrderDto(row);
+    const dealerAuth = verifyDealerToken(req.headers.authorization, isTokenRevoked);
+    const isAuthorizedDealer = dealerAuth !== null && dealerAuth.dealerId === dto.dealerId;
+    const providedPhone = url.searchParams.get('phone');
+    const isPhoneVerified =
+      Boolean(providedPhone) && normalizePhone(providedPhone!) === dto.customerPhone;
+
+    if (isAuthorizedDealer || isPhoneVerified) {
+      ok(res, { order: { ...dto, isVerified: true } });
+      return;
+    }
+
+    ok(res, {
+      order: {
+        ...dto,
+        customerName: maskName(dto.customerName),
+        customerPhone: maskPhone(dto.customerPhone),
+        deliveryAddress: maskAddress(dto.deliveryAddress),
+        notes: '',
+        isVerified: false,
+      },
+    });
     return;
   }
 
-  // 12. Warranty Check
+  // 12. Warranty Check (rate-limited; masks customer PII for public queries)
   if (method === 'GET' && pathname === '/api/v1/warranty/check') {
+    if (!checkRateLimit(`warranty-get:${getClientKey(req)}`, 20, 60_000)) {
+      fail(res, 429, 'RATE_LIMITED', 'تعداد درخواست‌های استعلام گارانتی بیش از حد مجاز است.');
+      return;
+    }
     const rawCode = (url.searchParams.get('code') || '').trim().toUpperCase();
     if (!rawCode) {
       fail(res, 400, 'CODE_REQUIRED', 'کد گارانتی یا شماره سریال را وارد کنید.');
@@ -1001,11 +1251,11 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
         productName: String(row.product_name),
         amperage: Number(row.amperage),
         dealerName: String(row.dealer_name),
-        customerName: String(row.customer_name),
+        customerName: maskName(String(row.customer_name)),
         vehicleInfo: String(row.vehicle_info),
         activatedAt: String(row.activated_at),
         expiresAt: String(row.expires_at),
-        orderNumber: row.order_number ? String(row.order_number) : null,
+        orderNumber: null,
         status: remainingDays > 0 ? String(row.status) : 'EXPIRED',
         remainingDays,
       },
@@ -1065,11 +1315,17 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
     }
 
     let dealerName = 'شبکه نمایندگان مجاز آذر باتری';
+    let resolvedDealerId: string | null = null;
     if (dealerId) {
       const dealer = db
-        .prepare('SELECT name FROM dealers WHERE id = ?')
-        .get(dealerId) as { name: string } | undefined;
-      if (dealer) dealerName = dealer.name;
+        .prepare('SELECT id, name FROM dealers WHERE id = ? AND is_active = 1')
+        .get(dealerId) as { id: string; name: string } | undefined;
+      if (!dealer) {
+        fail(res, 400, 'DEALER_NOT_FOUND', 'نمایندگی انتخاب‌شده معتبر یا فعال نیست.');
+        return;
+      }
+      dealerName = dealer.name;
+      resolvedDealerId = dealer.id;
     }
 
     const now = new Date();
@@ -1089,7 +1345,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
       product.id,
       product.name_fa,
       product.amperage,
-      dealerId,
+      resolvedDealerId,
       dealerName,
       customerName,
       customerPhone,
@@ -1168,11 +1424,21 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
 
   // 15. Dealer Auth & Protected Portal API
   if (method === 'POST' && pathname === '/api/v1/dealer/login') {
+    const clientKey = getClientKey(req);
+    if (!checkRateLimit(`dealer-login:ip:${clientKey}`, 10, 60_000)) {
+      fail(res, 429, 'RATE_LIMITED', 'تعداد تلاش‌های ورود بیش از حد مجاز است. لطفاً یک دقیقه صبر کنید.');
+      return;
+    }
     const body = await readJsonBody<{ code?: string; pin?: string }>(req);
     const code = String(body.code ?? '').trim().toUpperCase();
     const pin = String(body.pin ?? '')
       .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
       .trim();
+
+    if (code && !checkRateLimit(`dealer-login:code:${code}`, 8, 5 * 60_000)) {
+      fail(res, 429, 'RATE_LIMITED', 'به دلیل تلاش‌های ناموفق متعدد، ورود این شعبه موقتاً محدود شده است.');
+      return;
+    }
 
     const dealer = db
       .prepare(
@@ -1191,9 +1457,15 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
         city_name: string;
       } | undefined;
 
-    if (!dealer || hashSecret(pin) !== dealer.pin_hash) {
+    const secretCheck = dealer ? verifySecret(pin, dealer.pin_hash) : { valid: false, needsUpgrade: false };
+    if (!dealer || !secretCheck.valid) {
       fail(res, 401, 'INVALID_CREDENTIALS', 'کد نمایندگی یا رمز عبور اشتباه است.');
       return;
+    }
+
+    // Transparently upgrade legacy SHA-256 PIN hashes to salted scrypt on successful login
+    if (secretCheck.needsUpgrade) {
+      db.prepare('UPDATE dealers SET pin_hash = ? WHERE id = ?').run(hashSecret(pin), dealer.id);
     }
 
     const token = createDealerToken(dealer.id, dealer.code);
@@ -1211,8 +1483,20 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
     return;
   }
 
+  if (method === 'POST' && pathname === '/api/v1/dealer/logout') {
+    const auth = verifyDealerToken(req.headers.authorization, isTokenRevoked);
+    if (auth?.jti) {
+      db.prepare(
+        'INSERT OR REPLACE INTO revoked_tokens (jti, expires_at) VALUES (?, ?)',
+      ).run(auth.jti, auth.exp);
+      db.prepare('DELETE FROM revoked_tokens WHERE expires_at <= ?').run(Date.now());
+    }
+    ok(res, { loggedOut: true });
+    return;
+  }
+
   if (method === 'GET' && pathname === '/api/v1/dealer/dashboard') {
-    const auth = verifyDealerToken(req.headers.authorization);
+    const auth = verifyDealerToken(req.headers.authorization, isTokenRevoked);
     if (!auth) {
       fail(res, 401, 'UNAUTHORIZED', 'ابتدا وارد پنل نمایندگی شوید.');
       return;
@@ -1223,9 +1507,14 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
         `SELECT d.id, d.code, d.name, d.address, d.phone, c.name_fa AS cityName
          FROM dealers d
          JOIN cities c ON c.id = d.city_id
-         WHERE d.id = ?`,
+         WHERE d.id = ? AND d.is_active = 1`,
       )
       .get(auth.dealerId);
+
+    if (!dealer) {
+      fail(res, 401, 'UNAUTHORIZED', 'حساب نمایندگی غیرفعال است.');
+      return;
+    }
 
     const inventory = db
       .prepare(
@@ -1253,12 +1542,12 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
 
   const invPatchMatch = pathname.match(/^\/api\/v1\/dealer\/inventory\/([^/]+)$/);
   if (method === 'PATCH' && invPatchMatch) {
-    const auth = verifyDealerToken(req.headers.authorization);
+    const auth = verifyDealerToken(req.headers.authorization, isTokenRevoked);
     if (!auth) {
       fail(res, 401, 'UNAUTHORIZED', 'ابتدا وارد پنل نمایندگی شوید.');
       return;
     }
-    const productId = decodeURIComponent(invPatchMatch[1]);
+    const productId = safeDecodeParam(invPatchMatch[1]);
     const body = await readJsonBody<{ stockQty?: number }>(req);
     const stockQty = Math.floor(Number(body.stockQty));
     if (!Number.isFinite(stockQty) || stockQty < 0 || stockQty > 500) {
@@ -1269,9 +1558,10 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
     const updated = db
       .prepare(
         `UPDATE dealer_inventory SET stock_qty = ?, updated_at = ?
-         WHERE dealer_id = ? AND product_id = ?`,
+         WHERE dealer_id = ? AND product_id = ?
+           AND EXISTS (SELECT 1 FROM dealers WHERE id = ? AND is_active = 1)`,
       )
-      .run(stockQty, new Date().toISOString(), auth.dealerId, productId);
+      .run(stockQty, new Date().toISOString(), auth.dealerId, productId, auth.dealerId);
 
     if (updated.changes === 0) {
       fail(res, 404, 'INVENTORY_NOT_FOUND', 'رکورد موجودی برای این نمایندگی یافت نشد.');
@@ -1284,12 +1574,12 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
 
   const statusPatchMatch = pathname.match(/^\/api\/v1\/dealer\/orders\/([^/]+)\/status$/);
   if (method === 'PATCH' && statusPatchMatch) {
-    const auth = verifyDealerToken(req.headers.authorization);
+    const auth = verifyDealerToken(req.headers.authorization, isTokenRevoked);
     if (!auth) {
       fail(res, 401, 'UNAUTHORIZED', 'ابتدا وارد پنل نمایندگی شوید.');
       return;
     }
-    const orderNumber = decodeURIComponent(statusPatchMatch[1]).toUpperCase();
+    const orderNumber = safeDecodeParam(statusPatchMatch[1]).toUpperCase();
     const body = await readJsonBody<{ status?: string }>(req);
     const nextStatus = String(body.status ?? '').trim().toUpperCase();
     if (!VALID_DEALER_TRANSITIONS.has(nextStatus)) {
@@ -1298,8 +1588,8 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
     }
 
     const existing = db
-      .prepare('SELECT id, dealer_id FROM orders WHERE UPPER(order_number) = ?')
-      .get(orderNumber) as { id: number; dealer_id: string } | undefined;
+      .prepare('SELECT id, dealer_id, status FROM orders WHERE UPPER(order_number) = ?')
+      .get(orderNumber) as { id: number; dealer_id: string; status: string } | undefined;
 
     if (!existing) {
       fail(res, 404, 'ORDER_NOT_FOUND', 'سفارش یافت نشد.');
@@ -1308,6 +1598,18 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
     if (existing.dealer_id !== auth.dealerId) {
       fail(res, 403, 'FORBIDDEN', 'این سفارش متعلق به نمایندگی شما نیست.');
       return;
+    }
+    if (existing.status !== nextStatus) {
+      const allowed = ORDER_ALLOWED_NEXT[existing.status];
+      if (!allowed || !allowed.has(nextStatus)) {
+        fail(
+          res,
+          409,
+          'INVALID_TRANSITION',
+          'امکان تغییر وضعیت سفارش به مرحله قبلی یا تغییر سفارش تکمیل‌شده وجود ندارد.',
+        );
+        return;
+      }
     }
 
     db.prepare('UPDATE orders SET status = ?, updated_at = ? WHERE id = ?').run(
@@ -1320,6 +1622,94 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
       .prepare('SELECT * FROM orders WHERE id = ?')
       .get(existing.id) as Record<string, unknown>;
     ok(res, { order: getOrderDto(updatedRow) });
+    return;
+  }
+
+  // 16. Official News & Articles (SQL WHERE + LIMIT/OFFSET + optional kind guard)
+  if (method === 'GET' && pathname === '/api/v1/content') {
+    const kindParam = (url.searchParams.get('kind') || 'all').trim().toLowerCase();
+    const search = normalizeFa(url.searchParams.get('search') || '');
+    const limit = Math.max(1, Math.min(100, Math.floor(parseNumber(url.searchParams.get('limit'), 12))));
+    const offset = Math.max(0, Math.floor(parseNumber(url.searchParams.get('offset'), 0)));
+
+    const whereClauses: string[] = [];
+    const params: Array<string | number> = [];
+
+    if (kindParam === 'news' || kindParam === 'article') {
+      whereClauses.push('kind = ?');
+      params.push(kindParam);
+    }
+    if (search) {
+      const likePattern = `%${search}%`;
+      whereClauses.push(
+        "(LOWER(REPLACE(REPLACE(REPLACE(title, 'ي', 'ی'), 'ى', 'ی'), 'ك', 'ک')) LIKE ? OR LOWER(REPLACE(REPLACE(REPLACE(excerpt, 'ي', 'ی'), 'ى', 'ی'), 'ك', 'ک')) LIKE ?)",
+      );
+      params.push(likePattern, likePattern);
+    }
+
+    const whereSql = whereClauses.length > 0 ? `WHERE ${whereClauses.join(' AND ')}` : '';
+    const totalRow = db
+      .prepare(`SELECT COUNT(*) AS total FROM content_posts ${whereSql}`)
+      .get(...params) as { total: number };
+
+    const items = db
+      .prepare(
+        `SELECT id, slug, kind, title, excerpt, published_date AS publishedDate,
+                image_url AS imageUrl, source_url AS sourceUrl
+         FROM content_posts
+         ${whereSql}
+         ORDER BY published_date DESC, id ASC
+         LIMIT ? OFFSET ?`,
+      )
+      .all(...params, limit, offset);
+
+    ok(res, {
+      total: Number(totalRow.total),
+      kind: kindParam,
+      items,
+    });
+    return;
+  }
+
+  const contentDetailMatch = pathname.match(/^\/api\/v1\/content\/([^/]+)$/);
+  if (method === 'GET' && contentDetailMatch) {
+    const slug = safeDecodeParam(contentDetailMatch[1]).trim();
+    const expectedKind = (url.searchParams.get('kind') || '').trim().toLowerCase();
+    const post = db
+      .prepare(
+        `SELECT id, slug, kind, title, excerpt, body_text AS bodyText,
+                published_date AS publishedDate, image_url AS imageUrl, source_url AS sourceUrl
+         FROM content_posts WHERE slug = ?`,
+      )
+      .get(slug) as {
+        id: number;
+        slug: string;
+        kind: string;
+        title: string;
+        excerpt: string;
+        bodyText: string;
+        publishedDate: string;
+        imageUrl: string | null;
+        sourceUrl: string | null;
+      } | undefined;
+
+    if (!post || ((expectedKind === 'news' || expectedKind === 'article') && post.kind !== expectedKind)) {
+      fail(res, 404, 'CONTENT_NOT_FOUND', 'مطلب یا خبر درخواستی یافت نشد.');
+      return;
+    }
+
+    const related = db
+      .prepare(
+        `SELECT id, slug, kind, title, excerpt, published_date AS publishedDate,
+                image_url AS imageUrl, source_url AS sourceUrl
+         FROM content_posts
+         WHERE kind = ? AND id != ?
+         ORDER BY published_date DESC, id ASC
+         LIMIT 3`,
+      )
+      .all(post.kind, post.id);
+
+    ok(res, { post, related });
     return;
   }
 
@@ -1346,6 +1736,6 @@ const server = http.createServer(async (req, res) => {
   serveStaticSpa(req, res, url.pathname);
 });
 
-server.listen(PORT, '127.0.0.1', () => {
-  console.log(`Azar Battery API running on http://127.0.0.1:${PORT} (DB: ${getDbPath()})`);
+server.listen(PORT, HOST, () => {
+  console.log(`Azar Battery API running on http://${HOST}:${PORT} (DB: ${getDbPath()}, env: ${process.env.NODE_ENV || 'unset'})`);
 });

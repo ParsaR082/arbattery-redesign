@@ -1,4 +1,4 @@
-import { ASSETS, getProductImage } from '../utils/assets';
+import { ASSETS, resolveProductImage } from '../utils/assets';
 import { icons } from '../utils/icons';
 import {
   escapeHtml,
@@ -20,14 +20,17 @@ import {
 } from '../state/store';
 import { navigateTo } from '../router';
 import { showToast } from './toast';
+import { renderLangSwitcher, setLang, t } from '../i18n';
+import type { Lang } from '../i18n';
 
 export const NAV_LINKS = [
-  { href: '/products', label: 'محصولات' },
-  { href: '/finder', label: 'یافتن باتری' },
-  { href: '/dealers', label: 'نمایندگی‌ها' },
-  { href: '/warranty', label: 'گارانتی' },
-  { href: '/about', label: 'درباره ما' },
-  { href: '/contact', label: 'تماس با ما' },
+  { href: '/', label: 'خانه', ar: 'الرئيسية' },
+  { href: '/products', label: 'محصولات', ar: 'المنتجات' },
+  { href: '/finder', label: 'یافتن باتری', ar: 'البحث عن البطارية' },
+  { href: '/dealers', label: 'نمایندگی‌ها', ar: 'الوكلاء' },
+  { href: '/warranty', label: 'گارانتی', ar: 'الضمان' },
+  { href: '/about', label: 'درباره ما', ar: 'من نحن' },
+  { href: '/contact', label: 'تماس با ما', ar: 'اتصل بنا' },
 ];
 
 export function renderNavLinks(activePath: string, className: string): string {
@@ -35,7 +38,7 @@ export function renderNavLinks(activePath: string, className: string): string {
     const isActive =
       activePath === link.href ||
       (link.href !== '/' && activePath.startsWith(`${link.href}/`));
-    return `<a href="${link.href}" class="${className} ${isActive ? 'is-active' : ''}">${link.label}</a>`;
+    return `<a href="${link.href}" class="${className} ${isActive ? 'is-active' : ''}">${t(link.label, link.ar)}</a>`;
   }).join('');
 }
 
@@ -43,28 +46,29 @@ export function renderSiteHeader(activePath: string): string {
   return `
     <header class="site-header" id="site-header">
       <div class="site-header-inner">
-        <a href="/" class="brand-link" aria-label="آذر باتری — صفحه اصلی">
+        <a href="/" class="brand-link" aria-label="${t('آذر باتری — صفحه اصلی', 'آذر باتري — الصفحة الرئيسية')}">
           <img
             src="${ASSETS.logoImg}"
-            alt="لوگوی رسمی آذر باتری"
+            alt="${t('لوگوی رسمی آذر باتری', 'الشعار الرسمي لآذر باتري')}"
             class="brand-logo"
             decoding="async"
           />
         </a>
 
-        <nav class="nav-desktop" aria-label="منوی اصلی">
+        <nav class="nav-desktop" aria-label="${t('منوی اصلی', 'القائمة الرئيسية')}">
           ${renderNavLinks(activePath, 'nav-link')}
         </nav>
 
         <div class="header-actions">
+          ${renderLangSwitcher()}
           <button
             type="button"
             class="header-location-pill"
             data-open-location
-            aria-label="تغییر شهر یا موقعیت مکانی"
+            aria-label="${t('تغییر شهر یا موقعیت مکانی', 'تغيير المدينة أو الموقع')}"
           >
             <span class="header-location-dot" data-loc-dot></span>
-            <span data-loc-city>ارومیه</span>
+            <span data-loc-city>${t('ارومیه', 'أورمية')}</span>
             <span class="header-location-dist tabular" data-loc-dist></span>
           </button>
 
@@ -72,17 +76,17 @@ export function renderSiteHeader(activePath: string): string {
             type="button"
             class="header-cart-btn"
             data-open-cart
-            aria-label="سبد خرید"
+            aria-label="${t('سبد خرید', 'سلة التسوق')}"
           >
             ${icons.cart({ size: 18 })}
-            <span class="header-cart-badge tabular" data-cart-badge>۰</span>
+            <span class="header-cart-badge tabular" data-cart-badge>${toPersianDigits(0)}</span>
           </button>
 
           <button
             type="button"
             class="menu-toggle"
             data-toggle-menu
-            aria-label="باز کردن منوی ناوبری"
+            aria-label="${t('باز کردن منوی ناوبری', 'فتح قائمة التنقل')}"
             aria-expanded="false"
             aria-controls="mobile-drawer"
           >
@@ -100,49 +104,130 @@ export function renderSiteHeader(activePath: string): string {
 export function renderSiteFooter(): string {
   return `
     <footer class="site-footer" id="site-footer">
-      <div class="footer-inner">
-        <div>
-          <a href="/" aria-label="آذر باتری">
-            <img src="${ASSETS.logoImg}" alt="آذر باتری" class="footer-logo" loading="lazy" />
-          </a>
-          <p class="footer-about">
-            گروه صنعتی آذر باتری ارومیه، تأسیس ۱۳۷۸؛ تولیدکننده باتری‌های خودروهای سواری، سنگین، صنعتی (UPS) و موتورسیکلت با شبکه نمایندگان مجاز سراسر کشور.
-          </p>
-        </div>
+      <div class="footer-shell">
+        <div class="footer-top-bar">
+          <div class="footer-brand-block">
+            <a href="/" class="footer-logo-link" aria-label="${t('آذر باتری — صفحه اصلی', 'آذر باتري — الصفحة الرئيسية')}">
+              <img src="${ASSETS.logoImg}" alt="${t('آذر باتری', 'آذر باتري')}" class="footer-logo" loading="lazy" />
+            </a>
+            <p class="footer-about">
+              ${t(
+                'هلدینگ آذر باتری ارومیه، تأسیس ۱۳۷۸؛ تولید بیش از ۱٫۵ میلیون باتری استارتر و صنعتی در سال با ایجاد بیش از ۱٬۰۰۰ فرصت شغلی، بر پایه اصل «توسعه پایدار با محوریت انسان».',
+                'مجموعة آذر باتري القابضة في أورمية، تأسست عام 1999؛ إنتاج أكثر من 1.5 مليون بطارية تشغيل وصناعية سنوياً مع توفير أكثر من 1,000 فرصة عمل، على أساس مبدأ «التنمية المستدامة المتمحورة حول الإنسان».',
+              )}
+            </p>
+          </div>
 
-        <div>
-          <h3 class="footer-heading">مسیرهای سایت</h3>
-          <div class="footer-links">
-            <a href="/products">محصولات و موجودی شعب</a>
-            <a href="/finder">انتخاب باتری بر اساس خودرو</a>
-            <a href="/dealers">نقشه و فهرست نمایندگان</a>
-            <a href="/warranty">فعال‌سازی و استعلام گارانتی</a>
-            <a href="/orders">پیگیری سفارش</a>
-            <a href="/dealer-panel">ورود پنل نمایندگان</a>
+          <div class="footer-top-actions">
+            <a href="/finder" class="btn btn-primary btn-sm">
+              ${icons.car({ size: 15 })}
+              ${t('یافتن باتری خودرو', 'البحث عن بطارية السيارة')}
+            </a>
+            <a href="/dealers" class="btn btn-secondary btn-sm">
+              ${icons.pin({ size: 15 })}
+              ${t('نقشه نمایندگان', 'خريطة الوكلاء')}
+            </a>
+            <button type="button" class="btn btn-ghost btn-sm" id="footer-back-top" aria-label="${t('بازگشت به بالای صفحه', 'العودة إلى أعلى الصفحة')}">
+              ${t('بازگشت به بالا', 'العودة إلى الأعلى')}
+            </button>
           </div>
         </div>
 
-        <div>
-          <h3 class="footer-heading">دفاتر رسمی و کارخانه</h3>
-          <p class="footer-dealer-addr">
-            <strong>کارخانه ارومیه:</strong> شهرک صنعتی فاز ۱، خیابان دوم، بلوک ۲۴
-          </p>
-          <div class="footer-links">
-            <a href="tel:04432723620" class="tabular">۰۴۴-۳۲۷۲۳۶۲۰</a>
-            <a href="tel:02144994206" class="tabular">دفتر تهران: ۰۲۱-۴۴۹۹۴۲۰۶</a>
-            <a href="mailto:info@azarbattery.com">info@azarbattery.com</a>
+        <div class="footer-inner">
+          <div>
+            <h3 class="footer-heading">${t('دسترسی سریع', 'روابط سريعة')}</h3>
+            <div class="footer-links">
+              <a href="/">${t('صفحه اصلی', 'الصفحة الرئيسية')}</a>
+              <a href="/products">${t('محصولات و موجودی شعب', 'المنتجات ومخزون الفروع')}</a>
+              <a href="/finder">${t('انتخاب باتری بر اساس خودرو', 'اختيار البطارية حسب السيارة')}</a>
+              <a href="/dealers">${t('نقشه و فهرست نمایندگان', 'خريطة وقائمة الوكلاء')}</a>
+              <a href="/news">${t('اخبار و رویدادها', 'الأخبار والفعاليات')}</a>
+              <a href="/articles">${t('مقالات تخصصی', 'المقالات التخصصية')}</a>
+              <a href="/about">${t('درباره گروه صنعتی', 'عن المجموعة الصناعية')}</a>
+              <a href="/contact">${t('تماس و اخذ نمایندگی', 'الاتصال وطلب الوكالة')}</a>
+            </div>
+          </div>
+
+          <div>
+            <h3 class="footer-heading">${t('خانواده برندها', 'عائلة العلامات التجارية')}</h3>
+            <div class="footer-links">
+              <a href="/products?brand=TURBOmax">${t('توربومکس', 'توربومكس')} <span class="footer-en-tag" dir="ltr">TURBOmax</span></a>
+              <a href="/products?brand=Azar">${t('آذر', 'آذر')} <span class="footer-en-tag" dir="ltr">Azar</span></a>
+              <a href="/products?brand=Sulifan">${t('سولیفان', 'سوليفان')} <span class="footer-en-tag" dir="ltr">Sulifan</span></a>
+              <a href="/products?brand=Yak">${t('یاک', 'ياك')} <span class="footer-en-tag" dir="ltr">Yak</span></a>
+              <a href="/products?brand=Vigor">${t('ویگور', 'فيغور')} <span class="footer-en-tag" dir="ltr">Vigor</span></a>
+              <a href="/products?brand=Zeus">${t('زئوس', 'زيوس')} <span class="footer-en-tag" dir="ltr">Zeus</span></a>
+              <a href="/products?brand=Filtron">${t('فیلترون', 'فيلترون')} <span class="footer-en-tag" dir="ltr">Filtron</span></a>
+            </div>
+          </div>
+
+          <div>
+            <h3 class="footer-heading">${t('خدمات مشتریان', 'خدمات العملاء')}</h3>
+            <div class="footer-links">
+              <a href="/warranty">${t('استعلام گارانتی دیجیتال', 'الاستعلام عن الضمان الرقمي')}</a>
+              <a href="/warranty?tab=activate">${t('فعال‌سازی گارانتی جدید', 'تفعيل ضمان جديد')}</a>
+              <a href="/orders">${t('پیگیری سفارش', 'تتبع الطلب')}</a>
+              <a href="/checkout">${t('سبد خرید و تکمیل سفارش', 'سلة التسوق وإتمام الطلب')}</a>
+              <a href="/dealer-panel">${t('ورود پنل نمایندگان مجاز', 'دخول لوحة الوكلاء المعتمدين')}</a>
+            </div>
+          </div>
+
+          <div>
+            <h3 class="footer-heading">${t('دفاتر رسمی و کارخانه', 'المكاتب الرسمية والمصنع')}</h3>
+            <div class="footer-offices">
+              <p class="footer-dealer-addr">
+                <strong>${t('کارخانه ارومیه:', 'مصنع أورمية:')}</strong> ${t('شهرک صنعتی فاز ۱، خیابان دوم، بلوک ۲۴', 'المدينة الصناعية المرحلة 1، الشارع الثاني، بلوك 24')}
+              </p>
+              <div class="footer-phone-list tabular">
+                <a href="tel:04432723620">${icons.phone({ size: 13 })} ${toPersianDigits('044-32723620')}</a>
+                <a href="tel:04432723222">${icons.phone({ size: 13 })} ${toPersianDigits('044-32723222')}</a>
+                <a href="tel:04432723422">${icons.phone({ size: 13 })} ${toPersianDigits('044-32723422')}</a>
+              </div>
+              <p class="footer-dealer-addr" style="margin-top:10px;">
+                <strong>${t('مجتمع لیتیمی و سدیمی:', 'مجمع الليثيوم والصوديوم:')}</strong> ${t('ارومیه، کیلومتر ۱۲ جاده شهید کلانتری', 'أورمية، كيلومتر 12 طريق الشهيد كلانتري')}
+              </p>
+              <p class="footer-dealer-addr">
+                <strong>${t('دفتر تهران:', 'مكتب طهران:')}</strong> ${t('بزرگراه فتح، کیلومتر ۱۹، زیر پل شهرقدس', 'أوتوستراد فتح، كيلومتر 19، تحت جسر شهر قدس')}
+              </p>
+              <div class="footer-phone-list tabular">
+                <a href="tel:02144994206">${icons.phone({ size: 13 })} ${toPersianDigits('021-44994206')}</a>
+                <a href="mailto:info@azarbattery.com" dir="ltr">info@azarbattery.com</a>
+                <a href="mailto:azarbattery.co@gmail.com" dir="ltr">azarbattery.co@gmail.com</a>
+              </div>
+              <div class="footer-phone-list" style="margin-top:6px;">
+                <a href="https://www.instagram.com/azarbattery.co/" target="_blank" rel="noopener noreferrer" dir="ltr">Instagram</a>
+                <a href="https://www.aparat.com/azarbattery_urmia" target="_blank" rel="noopener noreferrer" dir="ltr">Aparat</a>
+              </div>
+            </div>
+          </div>
+
+          <div class="footer-dealer-col">
+            <h3 class="footer-heading">${t('نزدیک‌ترین شعبه فعال شما', 'أقرب فرع نشط إليك')}</h3>
+            <div id="footer-dealer-slot"></div>
           </div>
         </div>
 
-        <div>
-          <h3 class="footer-heading">نزدیک‌ترین شعبه فعال شما</h3>
-          <div id="footer-dealer-slot"></div>
+        <div class="footer-standards-row" aria-label="${t('استانداردها و گواهی‌های کیفی', 'المعايير وشهادات الجودة')}">
+          <div class="footer-standards-list">
+            <span class="footer-std-pill" dir="ltr">ISO 9001:2015</span>
+            <span class="footer-std-pill" dir="ltr">IATF 16949</span>
+            <span class="footer-std-pill" dir="ltr">ISIRI</span>
+            <span class="footer-std-pill" dir="ltr">IQNet</span>
+            <span class="footer-std-pill" dir="ltr">CSQ AUTO</span>
+          </div>
+          <span class="footer-oem-note">${t('تأمین‌کننده رسمی خطوط تولید ایران‌خودرو، سایپا و گروه صنعتی ماموت', 'المورد الرسمي لخطوط إنتاج إيران خودرو وسايبا ومجموعة ماموت الصناعية')}</span>
         </div>
-      </div>
 
-      <div class="footer-bottom">
-        <span>© ۱۴۰۵ شرکت تولیدی آذر باتری ارومیه</span>
-        <span>منبع اطلاعات برند: azarbattery.com</span>
+        <div class="footer-bottom">
+          <span>${t('© ۱۴۰۵ گروه صنعتی آذر باتری ارومیه — تمامی حقوق محفوظ است.', '© 2026 مجموعة آذر باتري الصناعية في أورمية — جميع الحقوق محفوظة.')}</span>
+          <div class="footer-bottom-links">
+            ${renderLangSwitcher('lang-switcher footer-lang-switcher')}
+            <span aria-hidden="true">·</span>
+            <button type="button" class="footer-inline-btn" data-open-location>${t('تغییر شهر فعال', 'تغيير المدينة النشطة')}</button>
+            <span aria-hidden="true">·</span>
+            <a href="https://azarbattery.com/" target="_blank" rel="noopener noreferrer" dir="ltr">azarbattery.com</a>
+          </div>
+        </div>
       </div>
     </footer>
   `;
@@ -151,21 +236,22 @@ export function renderSiteFooter(): string {
 export function renderGlobalOverlays(): string {
   return `
     <div class="mobile-drawer" id="mobile-drawer" aria-hidden="true">
-      <nav class="mobile-drawer-list" aria-label="منوی موبایل">
+      <nav class="mobile-drawer-list" aria-label="${t('منوی موبایل', 'قائمة الجوال')}">
+        <div style="padding:4px 0 12px;">${renderLangSwitcher()}</div>
         ${NAV_LINKS.map(
           (l) => `
           <a href="${l.href}" class="mobile-nav-link" data-drawer-close>
-            <span>${l.label}</span>
+            <span>${t(l.label, l.ar)}</span>
             <span class="mobile-nav-link-arrow" aria-hidden="true">${icons.arrowLeft({ size: 18 })}</span>
           </a>
         `,
         ).join('')}
         <a href="/orders" class="mobile-nav-link" data-drawer-close>
-          <span>پیگیری سفارش</span>
+          <span>${t('پیگیری سفارش', 'تتبع الطلب')}</span>
           <span class="mobile-nav-link-arrow" aria-hidden="true">${icons.arrowLeft({ size: 18 })}</span>
         </a>
         <a href="/dealer-panel" class="mobile-nav-link" data-drawer-close>
-          <span>پنل نمایندگان</span>
+          <span>${t('پنل نمایندگان', 'لوحة الوكلاء')}</span>
           <span class="mobile-nav-link-arrow" aria-hidden="true">${icons.arrowLeft({ size: 18 })}</span>
         </a>
       </nav>
@@ -181,34 +267,34 @@ export function renderGlobalOverlays(): string {
     >
       <div class="modal-panel">
         <div class="modal-head">
-          <h2 class="modal-title" id="location-modal-title">انتخاب شهر و یافتن نزدیک‌ترین نمایندگی</h2>
-          <button type="button" class="icon-btn" id="location-modal-close" aria-label="بستن پنجره">
+          <h2 class="modal-title" id="location-modal-title">${t('انتخاب شهر و یافتن نزدیک‌ترین نمایندگی', 'اختر المدينة وابحث عن أقرب وكيل')}</h2>
+          <button type="button" class="icon-btn" id="location-modal-close" aria-label="${t('بستن پنجره', 'إغلاق النافذة')}">
             ${icons.close({ size: 18 })}
           </button>
         </div>
         <div class="modal-body">
           <div class="gps-cta-card">
             <div class="gps-cta-text">
-              <strong>دقیق‌ترین نتیجه با موقعیت مکانی (GPS)</strong>
-              <div>فاصله واقعی شما تا تمامی نمایندگی‌های مجاز محاسبه می‌شود.</div>
+              <strong>${t('دقیق‌ترین نتیجه با موقعیت مکانی (GPS)', 'أدق نتيجة باستخدام تحديد الموقع (GPS)')}</strong>
+              <div>${t('فاصله واقعی شما تا تمامی نمایندگی‌های مجاز محاسبه می‌شود.', 'يتم حساب المسافة الفعلية بينك وبين جميع الوكلاء المعتمدين.')}</div>
             </div>
             <button type="button" class="btn btn-primary btn-sm" id="modal-gps-btn">
               ${icons.crosshair({ size: 15 })}
-              استفاده از موقعیت من
+              ${t('استفاده از موقعیت من', 'استخدام موقعي')}
             </button>
           </div>
 
           <div class="gps-feedback" id="modal-gps-feedback" hidden></div>
 
           <div class="field-group">
-            <label class="field-label" for="city-search-input">یا شهر محل سکونت خود را انتخاب کنید:</label>
+            <label class="field-label" for="city-search-input">${t('یا شهر محل سکونت خود را انتخاب کنید:', 'أو اختر مدينة إقامتك:')}</label>
             <div class="city-search-wrap">
               ${icons.search({ size: 16 })}
               <input
                 type="text"
                 class="city-search-input"
                 id="city-search-input"
-                placeholder="جستجوی نام شهر یا استان (مثلاً ارومیه، تهران، تبریز...)"
+                placeholder="${t('جستجوی نام شهر یا استان (مثلاً ارومیه، تهران، تبریز...)', 'ابحث عن اسم المدينة أو المحافظة (مثل أورمية، طهران...)')}"
                 autocomplete="off"
               />
             </div>
@@ -230,8 +316,8 @@ export function renderGlobalOverlays(): string {
       aria-hidden="true"
     >
       <div class="cart-head">
-        <h2 class="cart-title" id="cart-title">سبد خرید</h2>
-        <button type="button" class="icon-btn" id="cart-close-btn" aria-label="بستن سبد خرید">
+        <h2 class="cart-title" id="cart-title">${t('سبد خرید', 'سلة التسوق')}</h2>
+        <button type="button" class="icon-btn" id="cart-close-btn" aria-label="${t('بستن سبد خرید', 'إغلاق السلة')}">
           ${icons.close({ size: 18 })}
         </button>
       </div>
@@ -240,20 +326,20 @@ export function renderGlobalOverlays(): string {
       <div class="cart-footer" id="cart-footer"></div>
     </aside>
 
-    <aside class="ip-banner" id="ip-banner" aria-label="تایید شهر تشخیص‌داده‌شده">
+    <aside class="ip-banner" id="ip-banner" aria-label="${t('تایید شهر تشخیص‌داده‌شده', 'تأكيد المدينة المكتشفة')}">
       <div class="ip-banner-head">
         <p class="ip-banner-text" id="ip-banner-text"></p>
-        <button type="button" class="icon-btn" id="ip-banner-close" aria-label="بستن اعلان">
+        <button type="button" class="icon-btn" id="ip-banner-close" aria-label="${t('بستن اعلان', 'إغلاق الإشعار')}">
           ${icons.close({ size: 15 })}
         </button>
       </div>
       <div class="ip-banner-actions">
-        <button type="button" class="btn btn-primary btn-sm" id="ip-banner-confirm">تایید همین شهر</button>
+        <button type="button" class="btn btn-primary btn-sm" id="ip-banner-confirm">${t('تایید همین شهر', 'تأكيد هذه المدينة')}</button>
         <button type="button" class="btn btn-secondary btn-sm" id="ip-banner-gps">
           ${icons.crosshair({ size: 14 })}
-          دقیق‌تر با GPS
+          ${t('دقیق‌تر با GPS', 'دقة أعلى عبر GPS')}
         </button>
-        <button type="button" class="btn btn-ghost btn-sm" id="ip-banner-change">تغییر شهر</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="ip-banner-change">${t('تغییر شهر', 'تغيير المدينة')}</button>
       </div>
     </aside>
   `;
@@ -283,13 +369,23 @@ export function syncShellChrome(): void {
   const footerSlot = document.querySelector<HTMLDivElement>('#footer-dealer-slot');
   if (footerSlot && active) {
     footerSlot.innerHTML = `
-      <p class="footer-dealer-addr">
-        <strong>${escapeHtml(active.name)}</strong><br />
-        ${escapeHtml(active.address)}
-      </p>
-      <div class="footer-links">
-        <a href="tel:${escapeHtml(active.phone)}" class="tabular">${toPersianDigits(active.phone)}</a>
-        <a href="/dealers">مشاهده روی نقشه</a>
+      <div class="footer-dealer-card">
+        <div class="footer-dealer-top">
+          <span class="status-chip ${active.isOpenNow ? '' : 'is-closed'}">${active.isOpenNow ? t('اکنون باز است', 'مفتوح الآن') : t('اکنون بسته است', 'مغلق الآن')}</span>
+          <span class="tabular footer-dealer-dist">${formatDistanceKm(active.distanceKm)}</span>
+        </div>
+        <strong class="footer-dealer-name">${escapeHtml(active.name)}</strong>
+        <p class="footer-dealer-addr">${escapeHtml(active.address)}</p>
+        <div class="footer-dealer-actions">
+          <a href="tel:${escapeHtml(active.phone)}" class="footer-dealer-phone tabular">
+            ${icons.phone({ size: 13 })}
+            ${toPersianDigits(active.phone)}
+          </a>
+          <a href="/dealers" class="footer-dealer-map">
+            ${icons.navigation({ size: 13 })}
+            ${t('مسیریابی روی نقشه', 'التوجيه عبر الخريطة')}
+          </a>
+        </div>
       </div>
     `;
   }
@@ -299,12 +395,15 @@ export function syncShellChrome(): void {
   if (ipBanner && ipText) {
     if (s.showIpBanner && active) {
       const vpnNote = s.isVpnSuspected
-        ? ' (به نظر می‌رسد از VPN استفاده می‌کنید؛ لطفاً شهر خود را تایید یا با GPS دقیق کنید.)'
+        ? t(
+            ' (به نظر می‌رسد از VPN استفاده می‌کنید؛ لطفاً شهر خود را تایید یا با GPS دقیق کنید.)',
+            ' (يبدو أنك تستخدم VPN؛ يرجى تأكيد مدينتك أو تحديدها بدقة عبر GPS.)',
+          )
         : '';
-      ipText.innerHTML = `
-        شهر شما <strong>${escapeHtml(s.location.cityName)}</strong> تشخیص داده شد${escapeHtml(vpnNote)}.
-        نزدیک‌ترین شعبه: <strong>${escapeHtml(active.name)}</strong>.
-      `;
+      ipText.innerHTML = t(
+        `شهر شما <strong>${escapeHtml(s.location.cityName)}</strong> تشخیص داده شد${escapeHtml(vpnNote)}. نزدیک‌ترین شعبه: <strong>${escapeHtml(active.name)}</strong>.`,
+        `تم تحديد مدينتك: <strong>${escapeHtml(s.location.cityName)}</strong>${escapeHtml(vpnNote)}. أقرب فرع: <strong>${escapeHtml(active.name)}</strong>.`,
+      );
       ipBanner.classList.add('is-open');
     } else {
       ipBanner.classList.remove('is-open');
@@ -342,7 +441,7 @@ export function renderCityModalList(): void {
   });
 
   if (filtered.length === 0) {
-    list.innerHTML = `<div style="grid-column:1/-1;color:var(--steel-gray);font-size:0.86rem;padding:12px 0;">شهری با عبارت «${escapeHtml(input.value)}» یافت نشد.</div>`;
+    list.innerHTML = `<div style="grid-column:1/-1;color:var(--steel-gray);font-size:0.86rem;padding:12px 0;">${t(`شهری با عبارت «${escapeHtml(input.value)}» یافت نشد.`, `لم يتم العثور على مدينة باسم «${escapeHtml(input.value)}».`)}</div>`;
     return;
   }
 
@@ -425,15 +524,15 @@ export function syncCartDrawerContent(): void {
   if (!strip || !body || !footer) return;
 
   strip.innerHTML = active
-    ? `<strong>${icons.pin({ size: 13 })} نمایندگی مجری: ${escapeHtml(active.name)}</strong><span>${escapeHtml(active.address)}</span>`
-    : `<span>در حال بارگذاری نمایندگی...</span>`;
+    ? `<strong>${icons.pin({ size: 13 })} ${t('نمایندگی مجری:', 'الوكيل المنفّذ:')} ${escapeHtml(active.name)}</strong><span>${escapeHtml(active.address)}</span>`
+    : `<span>${t('در حال بارگذاری نمایندگی...', 'جارٍ تحميل الوكيل...')}</span>`;
 
   if (s.cart.length === 0) {
     body.innerHTML = `
       <div class="cart-empty">
         ${icons.cart({ size: 36 })}
-        <p>سبد خرید شما خالی است.</p>
-        <a href="/products" class="btn btn-primary btn-sm" id="cart-browse-link">مشاهده محصولات و موجودی</a>
+        <p>${t('سبد خرید شما خالی است.', 'سلة التسوق فارغة.')}</p>
+        <a href="/products" class="btn btn-primary btn-sm" id="cart-browse-link">${t('مشاهده محصولات و موجودی', 'عرض المنتجات والمخزون')}</a>
       </div>
     `;
     footer.innerHTML = '';
@@ -445,7 +544,7 @@ export function syncCartDrawerContent(): void {
       .map(
         (item) => `
       <div class="cart-item">
-        <img src="${getProductImage(item.imageVariant)}" alt="${escapeHtml(item.nameFa)}" class="cart-item-img" />
+        <img src="${escapeHtml(resolveProductImage(item))}" alt="${escapeHtml(item.nameFa)}" class="cart-item-img" />
         <div>
           <div class="cart-item-top">
             <a href="/products/${escapeHtml(item.slug)}" class="cart-item-name" data-close-cart>${escapeHtml(item.nameFa)}</a>
@@ -549,6 +648,15 @@ export function bindGlobalOverlayEvents(): void {
   document.addEventListener('click', (e) => {
     const target = e.target as HTMLElement;
 
+    const langBtn = target.closest<HTMLElement>('[data-set-lang]');
+    if (langBtn) {
+      const next = langBtn.dataset.setLang as Lang;
+      if (next === 'fa' || next === 'ar') {
+        setLang(next);
+      }
+      return;
+    }
+
     if (target.closest('[data-toggle-menu]')) {
       const open = document.querySelector('#mobile-drawer')?.classList.contains('is-open') !== true;
       setMobileMenuOpen(open);
@@ -559,6 +667,11 @@ export function bindGlobalOverlayEvents(): void {
     }
     if (target.closest('[data-open-location]')) {
       openLocationModal();
+      return;
+    }
+    if (target.closest('#footer-back-top')) {
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      window.scrollTo({ top: 0, behavior: reduced ? 'instant' as ScrollBehavior : 'smooth' });
       return;
     }
     if (target.closest('#location-modal-close') || target === document.querySelector('#location-modal')) {

@@ -1,7 +1,7 @@
 import { api } from '../services/api';
 import { addProductToCart, getState, selectActiveDealer, subscribe } from '../state/store';
 import type { Product, VehicleMake, VehicleModel } from '../types';
-import { getProductImage } from '../utils/assets';
+import { resolveProductImage } from '../utils/assets';
 import { icons } from '../utils/icons';
 import {
   escapeHtml,
@@ -11,6 +11,7 @@ import {
 } from '../utils/persian';
 import { openLocationModal } from '../components/shell';
 import { showToast } from '../components/toast';
+import { localizePolarity, localizeProductName, t } from '../i18n';
 
 export function renderFinderPage(container: HTMLElement, query: URLSearchParams): () => void {
   let disposed = false;
@@ -25,12 +26,12 @@ export function renderFinderPage(container: HTMLElement, query: URLSearchParams)
       <div class="section-inner">
         <div class="section-head" style="margin-bottom:24px;">
           <div>
-            <h1 class="section-title">یافتن باتری <span class="accent">دقیق</span> خودروی شما</h1>
-            <p class="section-lead" id="finder-dealer-lead">بر اساس موجودی زنده نزدیک‌ترین نمایندگی به شما</p>
+            <h1 class="section-title">${t('یافتن باتری <span class="accent">دقیق</span> خودروی شما', 'العثور على البطارية <span class="accent">الدقيقة</span> لسيارتك')}</h1>
+            <p class="section-lead" id="finder-dealer-lead">${t('بر اساس موجودی زنده نزدیک‌ترین نمایندگی به شما', 'بناءً على المخزون المباشر لدى أقرب وكيل إليك')}</p>
           </div>
           <button type="button" class="btn btn-secondary btn-sm" id="finder-city-btn">
             ${icons.pin({ size: 15 })}
-            تغییر شهر
+            ${t('تغییر شهر', 'تغيير المدينة')}
           </button>
         </div>
 
@@ -39,15 +40,15 @@ export function renderFinderPage(container: HTMLElement, query: URLSearchParams)
         <div class="finder-shell" style="margin-top:24px;">
           <div class="finder-controls">
             <div class="field-group">
-              <label class="field-label" for="fp-model">مدل خودرو</label>
+              <label class="field-label" for="fp-model">${t('مدل خودرو', 'طراز السيارة')}</label>
               <select class="field-select" id="fp-model"></select>
             </div>
 
             <div class="field-group">
-              <span class="field-label">میزان مصرف برقی خودرو</span>
+              <span class="field-label">${t('میزان مصرف برقی خودرو', 'مستوى الاستهلاك الكهربائي للسيارة')}</span>
               <div class="fulfillment-toggle">
-                <button type="button" class="fulfill-btn is-active" data-usage="standard">استاندارد کارخانه</button>
-                <button type="button" class="fulfill-btn" data-usage="upgrade">سیستم صوتی / آپشن</button>
+                <button type="button" class="fulfill-btn is-active" data-usage="standard">${t('استاندارد کارخانه', 'قياسي من المصنع')}</button>
+                <button type="button" class="fulfill-btn" data-usage="upgrade">${t('سیستم صوتی / آپشن', 'نظام صوتي / إضافات')}</button>
               </div>
             </div>
 
@@ -55,7 +56,7 @@ export function renderFinderPage(container: HTMLElement, query: URLSearchParams)
           </div>
 
           <div class="finder-results" id="fp-results">
-            <div class="page-loading">در حال دریافت پایگاه داده خودروها...</div>
+            <div class="page-loading">${t('در حال دریافت پایگاه داده خودروها...', 'جارٍ تحميل قاعدة بيانات السيارات...')}</div>
           </div>
         </div>
       </div>
@@ -67,7 +68,10 @@ export function renderFinderPage(container: HTMLElement, query: URLSearchParams)
     const active = s.activeDealer;
     const lead = container.querySelector<HTMLParagraphElement>('#finder-dealer-lead');
     if (lead && active) {
-      lead.innerHTML = `پیشنهادهای سازگار با موجودی واقعی <strong>${escapeHtml(active.name)}</strong> (${formatDistanceKm(active.distanceKm)})`;
+      lead.innerHTML = t(
+        `پیشنهادهای سازگار با موجودی واقعی <strong>${escapeHtml(active.name)}</strong> (${formatDistanceKm(active.distanceKm)})`,
+        `اقتراحات متوافقة مع المخزون الفعلي لدى <strong>${escapeHtml(active.name)}</strong> (${formatDistanceKm(active.distanceKm)})`,
+      );
     }
 
     if (makes.length === 0) return;
@@ -113,7 +117,7 @@ export function renderFinderPage(container: HTMLElement, query: URLSearchParams)
     container.querySelector<HTMLDivElement>('#fp-note')!.innerHTML = `
       ${icons.bolt({ size: 16 })}
       <span>
-        <strong>مشخصات استاندارد:</strong> قطب ${escapeHtml(activeModel.polarity)} · ابعاد <span class="tabular" dir="ltr">${escapeHtml(activeModel.dimensions)}</span><br />
+        <strong>${t('مشخصات استاندارد:', 'المواصفات القياسية:')}</strong> ${t('قطب', 'قطب')} ${escapeHtml(localizePolarity(activeModel.polarity))} · ${t('ابعاد', 'الأبعاد')} <span class="tabular" dir="ltr">${escapeHtml(activeModel.dimensions)}</span><br />
         ${escapeHtml(activeModel.note ?? '')}
       </span>
     `;
@@ -134,11 +138,11 @@ export function renderFinderPage(container: HTMLElement, query: URLSearchParams)
       <div class="finder-result-banner">
         <div>
           <div class="finder-car-title">${escapeHtml(activeModel.nameFa)}</div>
-          <div class="finder-car-sub">${active ? `موجودی زنده در ${escapeHtml(active.name)}` : ''}</div>
+          <div class="finder-car-sub">${active ? `${t('موجودی زنده در', 'المخزون المباشر لدى')} ${escapeHtml(active.name)}` : ''}</div>
         </div>
         <span class="finder-amp-pill tabular">
           ${icons.bolt({ size: 15 })}
-          پیشنهاد: ${toPersianDigits(targetAmp)} آمپر
+          ${t('پیشنهاد:', 'الاقتراح:')} ${toPersianDigits(targetAmp)} ${t('آمپر', 'أمبير')}
         </span>
       </div>
 
@@ -146,42 +150,43 @@ export function renderFinderPage(container: HTMLElement, query: URLSearchParams)
         ${deduped
           .map((p, idx) => {
             const netPrice = Math.max(0, p.basePrice - p.scrapDiscountAmount);
+            const pName = localizeProductName(p.nameFa);
             return `
               <article class="finder-match-row">
                 <a href="/products/${escapeHtml(p.slug)}">
-                  <img src="${getProductImage(p.imageVariant)}" alt="${escapeHtml(p.nameFa)}" class="finder-match-img" loading="eager" />
+                  <img src="${escapeHtml(resolveProductImage(p))}" alt="${escapeHtml(pName)}" class="finder-match-img" loading="lazy" />
                 </a>
                 <div class="finder-match-body">
                   <h3 class="finder-match-title">
-                    <a href="/products/${escapeHtml(p.slug)}" class="product-card-name-link">${escapeHtml(p.nameFa)}</a>
-                    ${idx === 0 ? '<span class="cap-tag">پیشنهاد اول</span>' : ''}
+                    <a href="/products/${escapeHtml(p.slug)}" class="product-card-name-link">${escapeHtml(pName)}</a>
+                    ${idx === 0 ? `<span class="cap-tag">${t('پیشنهاد اول', 'الاقتراح الأول')}</span>` : ''}
                   </h3>
                   <div class="finder-match-specs tabular">
-                    <span>${toPersianDigits(p.amperage)} آمپر</span>
-                    <span>قطب ${escapeHtml(p.polarity)}</span>
-                    <span>${toPersianDigits(p.warrantyMonths)} ماه گارانتی</span>
+                    <span>${toPersianDigits(p.amperage)} ${t('آمپر', 'أمبير')}</span>
+                    <span>${t('قطب', 'قطب')} ${escapeHtml(localizePolarity(p.polarity))}</span>
+                    <span>${toPersianDigits(p.warrantyMonths)} ${t('ماه گارانتی', 'شهراً ضمان')}</span>
                     <span>${
                       p.availableQty > 0
-                        ? `<strong style="color:#4ade80">موجود (${toPersianDigits(p.availableQty)} عدد)</strong>`
-                        : `<span style="color:#fbbf24">در شعبه فعلی ناموجود</span>`
+                        ? `<strong style="color:#4ade80">${t(`موجود (${toPersianDigits(p.availableQty)} عدد)`, `متوفر (${toPersianDigits(p.availableQty)} قطعة)`)}</strong>`
+                        : `<span style="color:#fbbf24">${t('در شعبه فعلی ناموجود', 'غير متوفر في الفرع الحالي')}</span>`
                     }</span>
                   </div>
                 </div>
                 <div class="finder-match-action">
                   <div class="tabular">
                     <strong class="price-value">${formatPrice(netPrice)}</strong>
-                    <span class="price-unit">تومان با داغی</span>
+                    <span class="price-unit">${t('تومان با داغی', 'تومان مع القديمة')}</span>
                   </div>
                   ${
                     p.availableQty > 0
                       ? `<button type="button" class="btn btn-primary btn-sm" data-finder-add="${escapeHtml(p.id)}">
-                          ${icons.cart({ size: 14 })} افزودن به سبد
+                          ${icons.cart({ size: 14 })} ${t('افزودن به سبد', 'أضف إلى السلة')}
                         </button>`
                       : p.alternativeDealer
                         ? `<button type="button" class="btn btn-secondary btn-sm" data-switch-dealer="${escapeHtml(p.alternativeDealer.id)}">
-                            موجود در شعبه دیگر (${formatDistanceKm(p.alternativeDealer.distanceKm)})
+                            ${t('موجود در شعبه دیگر', 'متوفر في فرع آخر')} (${formatDistanceKm(p.alternativeDealer.distanceKm)})
                           </button>`
-                        : `<button type="button" class="btn btn-secondary btn-sm" disabled>ناموجود</button>`
+                        : `<button type="button" class="btn btn-secondary btn-sm" disabled>${t('ناموجود', 'غير متوفر')}</button>`
                   }
                 </div>
               </article>

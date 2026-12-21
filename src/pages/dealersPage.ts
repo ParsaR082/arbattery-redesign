@@ -11,6 +11,7 @@ import {
 import { DealerMapController } from '../components/map/dealerMap';
 import { openLocationModal, triggerBrowserGps } from '../components/shell';
 import { showToast } from '../components/toast';
+import { localizeWorkingHours, t } from '../i18n';
 
 export function renderDealersPage(container: HTMLElement): () => void {
   let disposed = false;
@@ -19,23 +20,24 @@ export function renderDealersPage(container: HTMLElement): () => void {
   let onsiteOnly = false;
   let search = '';
   let searchTimer = 0;
+  let loadSeq = 0;
 
   container.innerHTML = `
     <section class="inner-page-hero">
       <div class="section-inner">
         <div class="section-head" style="margin-bottom:24px;">
           <div>
-            <h1 class="section-title">نقشه و شبکه <span class="accent">نمایندگان مجاز</span></h1>
-            <p class="section-lead" id="dealers-page-lead">در حال محاسبه فاصله تا نزدیک‌ترین نمایندگی‌های رسمی آذر باتری...</p>
+            <h1 class="section-title">${t('نقشه و شبکه <span class="accent">نمایندگان مجاز</span>', 'خريطة وشبكة <span class="accent">الوكلاء المعتمدين</span>')}</h1>
+            <p class="section-lead" id="dealers-page-lead">${t('در حال محاسبه فاصله تا نزدیک‌ترین نمایندگی‌های رسمی آذر باتری...', 'جارٍ حساب المسافة إلى أقرب الوكلاء الرسميين لآذر باتري...')}</p>
           </div>
           <div class="location-actions">
             <button type="button" class="btn btn-primary btn-sm" id="dealers-gps-btn">
               ${icons.crosshair({ size: 15 })}
-              مکان‌یابی دقیق (GPS)
+              ${t('مکان‌یابی دقیق (GPS)', 'تحديد الموقع بدقة (GPS)')}
             </button>
             <button type="button" class="btn btn-secondary btn-sm" id="dealers-city-btn">
               ${icons.pin({ size: 15 })}
-              تغییر شهر
+              ${t('تغییر شهر', 'تغيير المدينة')}
             </button>
           </div>
         </div>
@@ -48,32 +50,32 @@ export function renderDealersPage(container: HTMLElement): () => void {
                 type="text"
                 class="city-search-input"
                 id="dealers-search"
-                placeholder="جستجوی نام شعبه، خیابان یا شهر..."
+                placeholder="${t('جستجوی نام شعبه، خیابان یا شهر...', 'ابحث عن اسم الفرع أو الشارع أو المدينة...')}"
                 autocomplete="off"
               />
             </div>
 
-            <select class="filter-select" id="dealers-city-filter" aria-label="فیلتر شهر نمایندگی">
-              <option value="all">همه شهرها بر اساس فاصله از شما</option>
+            <select class="filter-select" id="dealers-city-filter" aria-label="${t('فیلتر شهر نمایندگی', 'تصفية مدينة الوكيل')}">
+              <option value="all">${t('همه شهرها بر اساس فاصله از شما', 'جميع المدن حسب المسافة عنك')}</option>
             </select>
           </div>
 
           <label class="stock-toggle-inline" style="margin-bottom:0;">
             <input type="checkbox" id="dealers-onsite-only" />
-            <span>فقط شعب دارای نصب و ارسال سیار</span>
+            <span>${t('فقط شعب دارای نصب و ارسال سیار', 'الفروع التي توفر التركيب والتوصيل المتنقل فقط')}</span>
           </label>
         </div>
 
         <div class="dealers-layout">
           <div class="dealers-sidebar">
             <div id="dealers-bold-card">
-              <div class="page-loading">در حال دریافت مشخصات نزدیک‌ترین شعبه...</div>
+              <div class="page-loading">${t('در حال دریافت مشخصات نزدیک‌ترین شعبه...', 'جارٍ جلب بيانات أقرب فرع...')}</div>
             </div>
 
             <div class="dealers-list-wrap">
               <div class="dealers-list-head">
-                <span>فهرست نمایندگی‌های مجاز</span>
-                <span class="tabular" id="dealers-count-label">۰ شعبه</span>
+                <span>${t('فهرست نمایندگی‌های مجاز', 'قائمة الوكلاء المعتمدين')}</span>
+                <span class="tabular" id="dealers-count-label">${toPersianDigits(0)} ${t('شعبه', 'فرع')}</span>
               </div>
               <div class="dealers-list" id="dealers-directory-list"></div>
             </div>
@@ -139,10 +141,10 @@ export function renderDealersPage(container: HTMLElement): () => void {
         <div class="nearest-card-top">
           <span class="nearest-pill">
             ${icons.pin({ size: 13 })}
-            ${dealer.isNearest ? 'نزدیک‌ترین نمایندگی به شما' : 'نمایندگی انتخاب‌شده'}
+            ${dealer.isNearest ? t('نزدیک‌ترین نمایندگی به شما', 'أقرب وكيل إليك') : t('نمایندگی انتخاب‌شده', 'الوكيل المختار')}
           </span>
           <span class="status-chip ${dealer.isOpenNow ? '' : 'is-closed'}">
-            ${dealer.isOpenNow ? 'اکنون باز است' : 'اکنون بسته است'}
+            ${dealer.isOpenNow ? t('اکنون باز است', 'مفتوح الآن') : t('اکنون بسته است', 'مغلق الآن')}
           </span>
         </div>
 
@@ -150,21 +152,21 @@ export function renderDealersPage(container: HTMLElement): () => void {
         <p class="nearest-dealer-address">${escapeHtml(dealer.address)}</p>
 
         <div class="nearest-dealer-meta">
-          <span class="tabular">${icons.navigation({ size: 14 })} فاصله: <strong>${formatDistanceKm(dealer.distanceKm)}</strong></span>
-          <span>${icons.clock({ size: 14 })} ${escapeHtml(dealer.workingHours)}</span>
-          <span class="tabular">${icons.store({ size: 14 })} ${toPersianDigits(dealer.inStockProductCount)} مدل موجود</span>
-          <span class="tabular">${icons.shield({ size: 14 })} کد شعبه: <strong dir="ltr">${escapeHtml(dealer.code)}</strong></span>
+          <span class="tabular">${icons.navigation({ size: 14 })} ${t('فاصله:', 'المسافة:')} <strong>${formatDistanceKm(dealer.distanceKm)}</strong></span>
+          <span>${icons.clock({ size: 14 })} ${escapeHtml(localizeWorkingHours(dealer.workingHours))}</span>
+          <span class="tabular">${icons.store({ size: 14 })} ${toPersianDigits(dealer.inStockProductCount)} ${t('مدل موجود', 'طراز متوفر')}</span>
+          <span class="tabular">${icons.shield({ size: 14 })} ${t('کد شعبه:', 'رمز الفرع:')} <strong dir="ltr">${escapeHtml(dealer.code)}</strong></span>
         </div>
 
         <div class="nearest-dealer-capabilities">
-          ${dealer.supportsOnsiteInstall ? `<span class="cap-tag">${icons.wrench({ size: 13 })} نصب سیار در محل</span>` : ''}
-          ${dealer.supportsScrapExchange ? `<span class="cap-tag">${icons.recycle({ size: 13 })} تعویض باتری داغی</span>` : ''}
-          ${dealer.isHeadquarters ? `<span class="cap-tag">${icons.bolt({ size: 13 })} شعبه مرکزی / کارخانه</span>` : ''}
+          ${dealer.supportsOnsiteInstall ? `<span class="cap-tag">${icons.wrench({ size: 13 })} ${t('نصب سیار در محل', 'تركيب متنقل في الموقع')}</span>` : ''}
+          ${dealer.supportsScrapExchange ? `<span class="cap-tag">${icons.recycle({ size: 13 })} ${t('تعویض باتری داغی', 'استبدال البطارية القديمة')}</span>` : ''}
+          ${dealer.isHeadquarters ? `<span class="cap-tag">${icons.bolt({ size: 13 })} ${t('شعبه مرکزی / کارخانه', 'الفرع الرئيسي / المصنع')}</span>` : ''}
         </div>
 
         <div class="nearest-card-actions">
           <a href="/products" class="btn btn-primary">
-            مشاهده موجودی و خرید از این شعبه
+            ${t('مشاهده موجودی و خرید از این شعبه', 'عرض المخزون والشراء من هذا الفرع')}
             ${icons.arrowLeft({ size: 16 })}
           </a>
           <div class="routing-links">
@@ -172,9 +174,9 @@ export function renderDealersPage(container: HTMLElement): () => void {
               ${icons.phone({ size: 14 })}
               ${toPersianDigits(dealer.phone)}
             </a>
-            <a href="${links.neshan}" target="_blank" rel="noopener noreferrer" class="routing-link">نشان</a>
-            <a href="${links.balad}" target="_blank" rel="noopener noreferrer" class="routing-link">بلد</a>
-            <a href="${links.google}" target="_blank" rel="noopener noreferrer" class="routing-link">گوگل‌مپ</a>
+            <a href="${links.neshan}" target="_blank" rel="noopener noreferrer" class="routing-link">${t('نشان', 'نشان')}</a>
+            <a href="${links.balad}" target="_blank" rel="noopener noreferrer" class="routing-link">${t('بلد', 'بلد')}</a>
+            <a href="${links.google}" target="_blank" rel="noopener noreferrer" class="routing-link">${t('گوگل‌مپ', 'خرائط جوجل')}</a>
           </div>
         </div>
       </article>
@@ -230,6 +232,7 @@ export function renderDealersPage(container: HTMLElement): () => void {
   }
 
   async function loadDealers(animateCamera = true): Promise<void> {
+    const seq = ++loadSeq;
     const s = getState();
     populateCityFilter();
 
@@ -242,7 +245,7 @@ export function renderDealersPage(container: HTMLElement): () => void {
         onsiteOnly,
         search: search || undefined,
       });
-      if (disposed) return;
+      if (disposed || seq !== loadSeq) return;
 
       dealers = res.dealers;
       const active = getDisplayedActiveDealer();

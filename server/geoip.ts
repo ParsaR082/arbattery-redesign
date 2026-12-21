@@ -61,18 +61,23 @@ function isPrivateOrLocalIp(ip: string): boolean {
 }
 
 function extractClientIp(req: IncomingMessage, queryIp?: string | null): string {
-  if (queryIp && queryIp.trim().length > 0 && process.env.NODE_ENV !== 'production') {
+  const isDev = process.env.NODE_ENV === 'development';
+  const trustProxy = process.env.TRUST_PROXY === 'true';
+
+  if (queryIp && queryIp.trim().length > 0 && isDev) {
     return queryIp.trim();
   }
   const simulated = req.headers['x-simulated-ip'];
-  if (typeof simulated === 'string' && simulated.trim() && process.env.NODE_ENV !== 'production') {
+  if (typeof simulated === 'string' && simulated.trim() && isDev) {
     return simulated.trim();
   }
-  const cf = req.headers['cf-connecting-ip'];
-  if (typeof cf === 'string' && cf.trim()) return cf.trim();
-  const xff = req.headers['x-forwarded-for'];
-  if (typeof xff === 'string' && xff.trim()) {
-    return xff.split(',')[0].trim();
+  if (trustProxy) {
+    const cf = req.headers['cf-connecting-ip'];
+    if (typeof cf === 'string' && cf.trim()) return cf.trim();
+    const xff = req.headers['x-forwarded-for'];
+    if (typeof xff === 'string' && xff.trim()) {
+      return xff.split(',')[0].trim();
+    }
   }
   const remote = req.socket.remoteAddress ?? '127.0.0.1';
   return remote.startsWith('::ffff:') ? remote.slice(7) : remote;

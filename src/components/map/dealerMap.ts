@@ -55,6 +55,9 @@ export class DealerMapController {
         zoomControl: false,
         attributionControl: true,
         scrollWheelZoom: false,
+        zoomAnimation: false,
+        fadeAnimation: false,
+        markerZoomAnimation: false,
       });
 
       L.control.zoom({ position: 'bottomleft' }).addTo(map);
@@ -115,16 +118,8 @@ export class DealerMapController {
   }
 
   public focusDealer(dealer: RankedDealer): void {
-    if (!this.map) return;
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduced) {
-      this.map.setView([dealer.lat, dealer.lng], 13);
-    } else {
-      this.map.flyTo([dealer.lat, dealer.lng], 13, {
-        duration: 0.75,
-        easeLinearity: 0.25,
-      });
-    }
+    if (!this.map || this.destroyed) return;
+    this.map.setView([dealer.lat, dealer.lng], 13, { animate: false });
     const marker = this.markersById.get(dealer.id);
     if (marker) {
       marker.openPopup();
@@ -236,7 +231,6 @@ export class DealerMapController {
     const activeDealer = dealers.find((d) => d.id === activeDealerId) ?? dealers[0];
     if (!activeDealer) return;
 
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (animateCamera) {
       // Show active dealer plus nearby same-city dealers cleanly
       const sameCityDealers = dealers.filter((d) => d.cityId === activeDealer.cityId);
@@ -248,15 +242,10 @@ export class DealerMapController {
         map.fitBounds(bounds, {
           padding: [56, 56],
           maxZoom: 13,
-          animate: !reduced,
+          animate: false,
         });
-      } else if (reduced) {
-        map.setView([activeDealer.lat, activeDealer.lng], 13);
       } else {
-        map.flyTo([activeDealer.lat, activeDealer.lng], 13, {
-          duration: 0.85,
-          easeLinearity: 0.25,
-        });
+        map.setView([activeDealer.lat, activeDealer.lng], 13, { animate: false });
       }
     }
   }

@@ -1,6 +1,7 @@
 import type {
   City,
   CompatibleVehicleRef,
+  ContentPost,
   DealerDashboardPayload,
   DealerStockRow,
   FulfillmentType,
@@ -97,6 +98,7 @@ export const api = {
     brand?: string;
     ampRange?: string;
     inStockOnly?: boolean;
+    featuredOnly?: boolean;
     search?: string;
     sort?: string;
   }) => {
@@ -109,6 +111,7 @@ export const api = {
     if (params.brand && params.brand !== 'all') sp.set('brand', params.brand);
     if (params.ampRange && params.ampRange !== 'all') sp.set('ampRange', params.ampRange);
     if (params.inStockOnly) sp.set('inStockOnly', 'true');
+    if (params.featuredOnly) sp.set('featuredOnly', 'true');
     if (params.search) sp.set('search', params.search);
     if (params.sort) sp.set('sort', params.sort);
     return request<{ activeDealer: RankedDealer; products: Product[] }>(
@@ -161,6 +164,8 @@ export const api = {
     deliverySlot: string;
     hasScrapExchange: boolean;
     notes?: string;
+    userLat?: number;
+    userLng?: number;
     items: Array<{ productId: string; quantity: number }>;
   }) =>
     request<{ order: OrderRecord }>('/api/v1/orders', {
@@ -168,8 +173,18 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
-  getOrder: (orderNumber: string) =>
-    request<{ order: OrderRecord }>(`/api/v1/orders/${encodeURIComponent(orderNumber)}`),
+  getOrder: (orderNumber: string, options: { phone?: string; dealerToken?: string | null } = {}) => {
+    const sp = new URLSearchParams();
+    if (options.phone) sp.set('phone', options.phone);
+    const qs = sp.toString() ? `?${sp.toString()}` : '';
+    const headers: HeadersInit = options.dealerToken
+      ? { Authorization: `Bearer ${options.dealerToken}` }
+      : {};
+    return request<{ order: OrderRecord }>(
+      `/api/v1/orders/${encodeURIComponent(orderNumber)}${qs}`,
+      { headers },
+    );
+  },
 
   checkWarranty: (code: string) =>
     request<{ warranty: WarrantyRecord }>(
@@ -210,6 +225,12 @@ export const api = {
       body: JSON.stringify({ code, pin }),
     }),
 
+  dealerLogout: (token: string) =>
+    request<{ loggedOut: boolean }>('/api/v1/dealer/logout', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+
   dealerDashboard: (token: string) =>
     request<DealerDashboardPayload>('/api/v1/dealer/dashboard', {
       headers: { Authorization: `Bearer ${token}` },
@@ -234,4 +255,27 @@ export const api = {
         body: JSON.stringify({ status }),
       },
     ),
+
+  getContentList: (params: {
+    kind?: 'news' | 'article' | 'all';
+    search?: string;
+    limit?: number;
+    offset?: number;
+  } = {}) => {
+    const sp = new URLSearchParams();
+    if (params.kind) sp.set('kind', params.kind);
+    if (params.search) sp.set('search', params.search);
+    if (params.limit !== undefined) sp.set('limit', String(params.limit));
+    if (params.offset !== undefined) sp.set('offset', String(params.offset));
+    return request<{ total: number; kind: string; items: ContentPost[] }>(
+      `/api/v1/content?${sp.toString()}`,
+    );
+  },
+
+  getContentDetail: (slug: string, kind?: 'news' | 'article') => {
+    const qs = kind ? `?kind=${encodeURIComponent(kind)}` : '';
+    return request<{ post: ContentPost; related: ContentPost[] }>(
+      `/api/v1/content/${encodeURIComponent(slug)}${qs}`,
+    );
+  },
 };

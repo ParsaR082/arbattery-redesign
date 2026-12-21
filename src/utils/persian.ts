@@ -1,6 +1,9 @@
+import { isAr, t } from '../i18n';
+
 const PERSIAN_DIGITS = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
 
 export function toPersianDigits(input: string | number): string {
+  if (isAr()) return String(input);
   return String(input).replace(/\d/g, (d) => PERSIAN_DIGITS[Number(d)] ?? d);
 }
 
@@ -24,10 +27,10 @@ export function formatPrice(amount: number): string {
 export function formatDistanceKm(km: number): string {
   if (km < 1) {
     const meters = Math.max(50, Math.round(km * 1000 / 10) * 10);
-    return `${toPersianDigits(meters)} متر`;
+    return `${toPersianDigits(meters)} ${t('متر', 'متر')}`;
   }
   const rounded = km >= 10 ? Math.round(km) : Number(km.toFixed(1));
-  return `${toPersianDigits(rounded)} کیلومتر`;
+  return `${toPersianDigits(rounded)} ${t('کیلومتر', 'كم')}`;
 }
 
 export function escapeHtml(value: string): string {
@@ -56,7 +59,7 @@ export function isValidIranMobile(raw: string): boolean {
 
 export function formatJalaliDate(iso: string): string {
   try {
-    return new Intl.DateTimeFormat('fa-IR', {
+    return new Intl.DateTimeFormat(isAr() ? 'ar-IQ' : 'fa-IR', {
       year: 'numeric',
       month: 'long',
       day: 'numeric',
@@ -72,6 +75,17 @@ export function getDealerMapLinks(dealer: { lat: number; lng: number }) {
     balad: `https://balad.ir/location?latitude=${dealer.lat}&longitude=${dealer.lng}&zoom=15`,
     google: `https://www.google.com/maps/dir/?api=1&destination=${dealer.lat},${dealer.lng}`,
   };
+}
+
+export function getCategoryLabel(cat: 'all' | 'passenger' | 'heavy' | 'ups' | 'moto'): string {
+  const map: Record<'all' | 'passenger' | 'heavy' | 'ups' | 'moto', [string, string]> = {
+    all: ['همه محصولات', 'جميع المنتجات'],
+    passenger: ['سواری', 'السيارات السياحية'],
+    heavy: ['سنگین و نیمه‌سنگین', 'المركبات الثقيلة وشبه الثقيلة'],
+    ups: ['صنعتی و UPS', 'الصناعية و UPS'],
+    moto: ['موتورسیکلت', 'الدراجات النارية'],
+  };
+  return t(map[cat][0], map[cat][1]);
 }
 
 export const CATEGORY_LABELS: Record<'all' | 'passenger' | 'heavy' | 'ups' | 'moto', string> = {

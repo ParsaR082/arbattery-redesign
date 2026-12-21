@@ -10,6 +10,7 @@ import {
   toPersianDigits,
 } from '../utils/persian';
 import { showToast } from '../components/toast';
+import { t } from '../i18n';
 
 function renderCertificate(w: WarrantyRecord): string {
   const isActive = w.status === 'ACTIVE' && w.remainingDays > 0;
@@ -18,38 +19,38 @@ function renderCertificate(w: WarrantyRecord): string {
       <div class="nearest-card-top">
         <span class="nearest-pill">
           ${icons.shield({ size: 14 })}
-          گواهی دیجیتال گارانتی آذر باتری
+          ${t('گواهی دیجیتال گارانتی آذر باتری', 'شهادة الضمان الرقمي لآذر باتري')}
         </span>
         <span class="status-chip ${isActive ? '' : 'is-closed'}">
-          ${isActive ? `فعال و معتبر (${toPersianDigits(w.remainingDays)} روز باقی‌مانده)` : 'منقضی‌شده'}
+          ${isActive ? t(`فعال و معتبر (${toPersianDigits(w.remainingDays)} روز باقی‌مانده)`, `فعّال وساري المفعول (${toPersianDigits(w.remainingDays)} يوماً متبقية)`) : t('منقضی‌شده', 'منتهي الصلاحية')}
         </span>
       </div>
 
       <div class="warranty-code-row">
         <div>
-          <span class="field-label">کد گارانتی</span>
+          <span class="field-label">${t('کد گارانتی', 'رمز الضمان')}</span>
           <div class="receipt-code tabular" dir="ltr">${escapeHtml(w.warrantyCode)}</div>
         </div>
         <div>
-          <span class="field-label">شماره سریال بدنه</span>
+          <span class="field-label">${t('شماره سریال بدنه', 'الرقم التسلسلي للهيكل')}</span>
           <div class="receipt-code tabular" dir="ltr">${escapeHtml(w.serialNumber)}</div>
         </div>
       </div>
 
       <dl class="warranty-meta-grid">
-        <div><dt>محصول</dt><dd>${escapeHtml(w.productName)} (${toPersianDigits(w.amperage)} آمپر)</dd></div>
-        <div><dt>نام خریدار</dt><dd>${escapeHtml(w.customerName)}</dd></div>
-        <div><dt>خودرو</dt><dd>${escapeHtml(w.vehicleInfo)}</dd></div>
-        <div><dt>نمایندگی صادرکننده</dt><dd>${escapeHtml(w.dealerName)}</dd></div>
-        <div><dt>تاریخ فعال‌سازی</dt><dd class="tabular">${escapeHtml(formatJalaliDate(w.activatedAt))}</dd></div>
-        <div><dt>تاریخ پایان اعتبار</dt><dd class="tabular">${escapeHtml(formatJalaliDate(w.expiresAt))}</dd></div>
+        <div><dt>${t('محصول', 'المنتج')}</dt><dd>${escapeHtml(w.productName)} (${toPersianDigits(w.amperage)} ${t('آمپر', 'أمبير')})</dd></div>
+        <div><dt>${t('نام خریدار', 'اسم المشتري')}</dt><dd>${escapeHtml(w.customerName)}</dd></div>
+        <div><dt>${t('خودرو', 'السيارة')}</dt><dd>${escapeHtml(w.vehicleInfo)}</dd></div>
+        <div><dt>${t('نمایندگی صادرکننده', 'الوكيل المُصدِر')}</dt><dd>${escapeHtml(w.dealerName)}</dd></div>
+        <div><dt>${t('تاریخ فعال‌سازی', 'تاريخ التفعيل')}</dt><dd class="tabular">${escapeHtml(formatJalaliDate(w.activatedAt))}</dd></div>
+        <div><dt>${t('تاریخ پایان اعتبار', 'تاريخ انتهاء الصلاحية')}</dt><dd class="tabular">${escapeHtml(formatJalaliDate(w.expiresAt))}</dd></div>
       </dl>
 
       ${
         w.orderNumber
           ? `<div class="inline-cta-row">
               <a href="/orders/${encodeURIComponent(w.orderNumber)}" class="btn btn-secondary btn-sm">
-                مشاهده فاکتور سفارش ${escapeHtml(w.orderNumber)}
+                ${t('مشاهده فاکتور سفارش', 'عرض فاتورة الطلب')} ${escapeHtml(w.orderNumber)}
                 ${icons.arrowLeft({ size: 14 })}
               </a>
             </div>`
@@ -70,30 +71,36 @@ export function renderWarrantyPage(container: HTMLElement, query: URLSearchParam
       <div class="section-inner">
         <div class="section-head" style="margin-bottom:24px;">
           <div>
-            <h1 class="section-title">سامانه دیجیتال <span class="accent">گارانتی آذر باتری</span></h1>
+            <h1 class="section-title">${t('سامانه دیجیتال <span class="accent">گارانتی آذر باتری</span>', 'منظومة الضمان الرقمي <span class="accent">لآذر باتري</span>')}</h1>
             <p class="section-lead">
-              استعلام لحظه‌ای اعتبار کارت گارانتی، مشاهده تاریخ انقضا و فعال‌سازی آنلاین شماره سریال حک‌شده روی باتری.
+              ${t(
+                'استعلام لحظه‌ای اعتبار کارت گارانتی، مشاهده تاریخ انقضا و فعال‌سازی آنلاین شماره سریال حک‌شده روی باتری.',
+                'الاستعلام الفوري عن صلاحية بطاقة الضمان ومشاهدة تاريخ الانتهاء وتفعيل الرقم التسلسلي المحفور على البطارية عبر الإنترنت.',
+              )}
             </p>
           </div>
-          <div class="category-tabs" role="tablist" aria-label="عملیات گارانتی">
+          <div class="category-tabs" role="tablist" aria-label="${t('عملیات گارانتی', 'عمليات الضمان')}">
             <button type="button" role="tab" class="category-tab ${activeTab === 'check' ? 'is-active' : ''}" data-war-tab="check">
-              استعلام وضعیت گارانتی
+              ${t('استعلام وضعیت گارانتی', 'الاستعلام عن حالة الضمان')}
             </button>
             <button type="button" role="tab" class="category-tab ${activeTab === 'activate' ? 'is-active' : ''}" data-war-tab="activate">
-              ثبت و فعال‌سازی گارانتی جدید
+              ${t('ثبت و فعال‌سازی گارانتی جدید', 'تسجيل وتفعيل ضمان جديد')}
             </button>
           </div>
         </div>
 
         <div id="war-pane-check" class="warranty-grid" ${activeTab === 'check' ? '' : 'hidden'}>
           <form class="form-card" id="war-check-form">
-            <h2 class="sub-section-title">بررسی اصالت و اعتبار گارانتی</h2>
+            <h2 class="sub-section-title">${t('بررسی اصالت و اعتبار گارانتی', 'التحقق من أصالة وصلاحية الضمان')}</h2>
             <p class="section-lead" style="margin-top:0;font-size:0.88rem;">
-              کد گارانتی دیجیتال (مثلاً AZW-1405-1001) یا شماره سریال حک‌شده روی بدنه باتری را وارد کنید.
+              ${t(
+                'کد گارانتی دیجیتال (مثلاً AZW-1405-1001) یا شماره سریال حک‌شده روی بدنه باتری را وارد کنید.',
+                'أدخل رمز الضمان الرقمي (مثال: AZW-1405-1001) أو الرقم التسلسلي المحفور على هيكل البطارية.',
+              )}
             </p>
 
             <div class="field-group">
-              <label class="field-label" for="war-code-input">کد گارانتی یا شماره سریال</label>
+              <label class="field-label" for="war-code-input">${t('کد گارانتی یا شماره سریال', 'رمز الضمان أو الرقم التسلسلي')}</label>
               <input
                 type="text"
                 class="field-input tabular"
@@ -108,7 +115,7 @@ export function renderWarrantyPage(container: HTMLElement, query: URLSearchParam
 
             <button type="submit" class="btn btn-primary" id="war-check-btn">
               ${icons.search({ size: 16 })}
-              استعلام اعتبار گارانتی
+              ${t('استعلام اعتبار گارانتی', 'الاستعلام عن صلاحية الضمان')}
             </button>
 
             <div class="sample-codes-wrap">

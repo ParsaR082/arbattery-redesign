@@ -1,18 +1,19 @@
 import { api } from '../services/api';
 import { addProductToCart, getState, selectActiveDealer, subscribe } from '../state/store';
 import type { Product, ProductCategory } from '../types';
-import { ASSETS, getProductImage } from '../utils/assets';
+import { ASSETS, resolveProductImage } from '../utils/assets';
 import { icons } from '../utils/icons';
 import {
-  CATEGORY_LABELS,
   escapeHtml,
   formatDistanceKm,
   formatPrice,
+  getCategoryLabel,
   toPersianDigits,
 } from '../utils/persian';
 import { renderProductCard } from '../components/productCard';
 import { openLocationModal } from '../components/shell';
 import { showToast } from '../components/toast';
+import { localizeProductName, t } from '../i18n';
 
 export function renderProductsPage(container: HTMLElement, query: URLSearchParams): () => void {
   let disposed = false;
@@ -24,46 +25,48 @@ export function renderProductsPage(container: HTMLElement, query: URLSearchParam
   let inStockOnly = false;
   let search = query.get('q') || '';
   let searchTimer = 0;
+  let loadSeq = 0;
+  let flagshipGallery: string[] = [];
 
   container.innerHTML = `
     <section class="inner-page-hero">
       <div class="section-inner">
         <div class="section-head" style="margin-bottom:18px;">
           <div>
-            <h1 class="section-title">محصولات و موجودی <span class="accent">آذر باتری</span></h1>
-            <p class="section-lead" id="prod-dealer-lead">در حال دریافت موجودی نزدیک‌ترین نمایندگی...</p>
+            <h1 class="section-title">${t('محصولات و موجودی <span class="accent">آذر باتری</span>', 'المنتجات ومخزون <span class="accent">آذر باتري</span>')}</h1>
+            <p class="section-lead" id="prod-dealer-lead">${t('در حال دریافت موجودی نزدیک‌ترین نمایندگی...', 'جارٍ جلب مخزون أقرب وكيل...')}</p>
           </div>
           <button type="button" class="btn btn-secondary btn-sm" id="prod-change-city">
             ${icons.pin({ size: 15 })}
-            تغییر شهر / نمایندگی
+            ${t('تغییر شهر / نمایندگی', 'تغيير المدينة / الوكيل')}
           </button>
         </div>
 
-        <div class="flagship-band">
+        <div class="flagship-band" id="prod-flagship-band">
           <div class="flagship-copy">
-            <h2 class="flagship-title">TURBOmax ۶۶ آمپر — پرچمدار استارت مطمئن</h2>
-            <p class="flagship-desc">
-              ساخته‌شده با صفحات کلسیمی ضدسولفاته، طراحی کاملاً سیلد (اتمی) و مقاوم در برابر دمای بالا و سرمای صبحگاهی.
+            <h2 class="flagship-title" id="prod-flagship-title">${t('TURBOmax ۶۶ آمپر — پرچمدار استارت مطمئن', 'TURBOmax 66 أمبير — الطراز الرائد للتشغيل الموثوق')}</h2>
+            <p class="flagship-desc" id="prod-flagship-desc">
+              ${t('در حال دریافت مشخصات پرچمدار از پایگاه داده...', 'جارٍ جلب مواصفات الطراز الرائد من قاعدة البيانات...')}
             </p>
-            <div class="flagship-specs">
-              <span>${icons.bolt({ size: 16 })} <strong class="tabular">۵۸۰ CCA</strong> جریان استارت سرد</span>
-              <span>${icons.shield({ size: 16 })} <strong class="tabular">۱۸ ماه</strong> گارانتی تعویض</span>
-              <span>${icons.recycle({ size: 16 })} <strong class="tabular">${formatPrice(820000)}</strong> تومان کسر داغی</span>
+            <div class="flagship-specs" id="prod-flagship-specs">
+              <span>${icons.bolt({ size: 16 })} <strong class="tabular">${toPersianDigits(580)} CCA</strong> ${t('جریان استارت سرد', 'تيار البدء البارد')}</span>
+              <span>${icons.shield({ size: 16 })} <strong class="tabular">${toPersianDigits(18)} ${t('ماه', 'شهراً')}</strong> ${t('گارانتی تعویض', 'ضمان استبدال')}</span>
+              <span>${icons.recycle({ size: 16 })} <strong class="tabular">${formatPrice(820000)}</strong> ${t('تومان کسر داغی', 'تومان خصم القديمة')}</span>
             </div>
             <div class="inline-cta-row">
-              <a href="/products/turbomax-66ah" class="btn btn-primary">
-                مشاهده مشخصات و مقایسه شعب
+              <a href="/products/turbomax-66ah" class="btn btn-primary" id="prod-flagship-link">
+                ${t('مشاهده مشخصات و مقایسه شعب', 'عرض المواصفات ومقارنة الفروع')}
                 ${icons.arrowLeft({ size: 16 })}
               </a>
             </div>
           </div>
 
           <div class="flagship-media">
-            <img src="${ASSETS.batteryImg}" alt="باتری توربومکس ۶۶ آمپر" class="flagship-img" id="prod-flagship-img" />
-            <div class="angle-switcher" role="group" aria-label="تغییر زاویه نمایش باتری">
-              <button type="button" class="angle-btn is-active" data-angle="hero34">سه‌رخ</button>
-              <button type="button" class="angle-btn" data-angle="front">روبرو</button>
-              <button type="button" class="angle-btn" data-angle="side">بغل</button>
+            <img src="${ASSETS.batteryImg}" alt="${t('باتری توربومکس ۶۶ آمپر', 'بطارية توربومكس 66 أمبير')}" class="flagship-img" id="prod-flagship-img" />
+            <div class="angle-switcher" id="prod-flagship-angles" role="group" aria-label="${t('تغییر زاویه نمایش باتری', 'تغيير زاوية عرض البطارية')}">
+              <button type="button" class="angle-btn is-active" data-angle-idx="0">${t('نمای ۱', 'زاوية 1')}</button>
+              <button type="button" class="angle-btn" data-angle-idx="1">${t('نمای ۲', 'زاوية 2')}</button>
+              <button type="button" class="angle-btn" data-angle-idx="2">${t('نمای ۳', 'زاوية 3')}</button>
             </div>
           </div>
         </div>
@@ -77,45 +80,45 @@ export function renderProductsPage(container: HTMLElement, query: URLSearchParam
           <div class="filter-selects">
             <div class="city-search-wrap" style="min-width:220px;">
               ${icons.search({ size: 15 })}
-              <input type="text" class="city-search-input" id="prod-search" value="${escapeHtml(search)}" placeholder="جستجوی مدل، برند یا آمپر..." />
+              <input type="text" class="city-search-input" id="prod-search" value="${escapeHtml(search)}" placeholder="${t('جستجوی مدل، برند یا آمپر...', 'ابحث عن الطراز أو العلامة أو الأمبير...')}" />
             </div>
 
-            <select class="filter-select" id="prod-brand" aria-label="فیلتر برند">
-              <option value="all">همه برندها</option>
+            <select class="filter-select" id="prod-brand" aria-label="${t('فیلتر برند', 'تصفية العلامة التجارية')}">
+              <option value="all">${t('همه برندها', 'جميع العلامات')}</option>
               <option value="TURBOmax">TURBOmax</option>
-              <option value="Azar">آذر</option>
-              <option value="Sulifan">سولیفان</option>
-              <option value="Yak">یاک</option>
-              <option value="Vigor">ویگور</option>
-              <option value="Zeus">زئوس</option>
-              <option value="Filtron">فیلترون</option>
+              <option value="Azar">${t('آذر', 'آذر')}</option>
+              <option value="Sulifan">${t('سولیفان', 'سوليفان')}</option>
+              <option value="Yak">${t('یاک', 'ياك')}</option>
+              <option value="Vigor">${t('ویگور', 'فيغور')}</option>
+              <option value="Zeus">${t('زئوس', 'زيوس')}</option>
+              <option value="Filtron">${t('فیلترون', 'فيلترون')}</option>
             </select>
 
-            <select class="filter-select" id="prod-amp" aria-label="فیلتر آمپراژ">
-              <option value="all">همه آمپراژها</option>
-              <option value="small">تا ۵۵ آمپر</option>
-              <option value="mid">۶۰ تا ۶۶ آمپر</option>
-              <option value="high">۷۰ تا ۷۴ آمپر</option>
-              <option value="heavy">۱۰۰ تا ۲۰۰ آمپر</option>
+            <select class="filter-select" id="prod-amp" aria-label="${t('فیلتر آمپراژ', 'تصفية السعة')}">
+              <option value="all">${t('همه آمپراژها', 'جميع السعات')}</option>
+              <option value="small">${t('تا ۵۵ آمپر', 'حتى 55 أمبير')}</option>
+              <option value="mid">${t('۶۰ تا ۶۶ آمپر', '60 إلى 66 أمبير')}</option>
+              <option value="high">${t('۷۰ تا ۹۰ آمپر', '70 إلى 90 أمبير')}</option>
+              <option value="heavy">${t('۱۰۰ تا ۲۲۰ آمپر', '100 إلى 220 أمبير')}</option>
             </select>
 
-            <select class="filter-select" id="prod-sort" aria-label="مرتب‌سازی">
-              <option value="featured">پیشنهاد ویژه</option>
-              <option value="price_asc">ارزان‌ترین</option>
-              <option value="price_desc">گران‌ترین</option>
-              <option value="amp_asc">کمترین آمپر</option>
-              <option value="amp_desc">بیشترین آمپر</option>
+            <select class="filter-select" id="prod-sort" aria-label="${t('مرتب‌سازی', 'الترتيب')}">
+              <option value="featured">${t('پیشنهاد ویژه', 'الأكثر تميزاً')}</option>
+              <option value="price_asc">${t('ارزان‌ترین', 'الأقل سعراً')}</option>
+              <option value="price_desc">${t('گران‌ترین', 'الأعلى سعراً')}</option>
+              <option value="amp_asc">${t('کمترین آمپر', 'الأقل سعة')}</option>
+              <option value="amp_desc">${t('بیشترین آمپر', 'الأعلى سعة')}</option>
             </select>
           </div>
         </div>
 
         <label class="stock-toggle-inline">
           <input type="checkbox" id="prod-instock" ${inStockOnly ? 'checked' : ''} />
-          <span>فقط محصولات موجود در شعبه فعال را نمایش بده</span>
+          <span>${t('فقط محصولات موجود در شعبه فعال را نمایش بده', 'عرض المنتجات المتوفرة في الفرع النشط فقط')}</span>
         </label>
 
         <div class="catalog-grid" id="prod-grid">
-          <div class="page-loading">در حال بارگذاری محصولات...</div>
+          <div class="page-loading">${t('در حال بارگذاری محصولات...', 'جارٍ تحميل المنتجات...')}</div>
         </div>
       </div>
     </section>
@@ -129,7 +132,7 @@ export function renderProductsPage(container: HTMLElement, query: URLSearchParam
       .map(
         (cat) => `
       <button type="button" role="tab" aria-selected="${category === cat}" class="category-tab ${category === cat ? 'is-active' : ''}" data-cat="${cat}">
-        ${CATEGORY_LABELS[cat]}
+        ${getCategoryLabel(cat)}
       </button>
     `,
       )
@@ -139,7 +142,49 @@ export function renderProductsPage(container: HTMLElement, query: URLSearchParam
     (container.querySelector('#prod-sort') as HTMLSelectElement).value = sort;
   }
 
+  function renderFlagshipFromDb(items: Product[]): void {
+    const flagship = items.find((p) => p.id === 'turbomax-66') ?? items.find((p) => p.isFeatured);
+    if (!flagship) return;
+    const titleEl = container.querySelector<HTMLHeadingElement>('#prod-flagship-title');
+    const descEl = container.querySelector<HTMLParagraphElement>('#prod-flagship-desc');
+    const specsEl = container.querySelector<HTMLDivElement>('#prod-flagship-specs');
+    const linkEl = container.querySelector<HTMLAnchorElement>('#prod-flagship-link');
+    const imgEl = container.querySelector<HTMLImageElement>('#prod-flagship-img');
+    const anglesEl = container.querySelector<HTMLDivElement>('#prod-flagship-angles');
+
+    if (titleEl) titleEl.textContent = `${localizeProductName(flagship.nameFa)} — ${t('پرچمدار استارت مطمئن', 'الطراز الرائد للتشغيل الموثوق')}`;
+    if (descEl) descEl.textContent = flagship.description;
+    if (linkEl) linkEl.href = `/products/${encodeURIComponent(flagship.slug)}`;
+    if (specsEl) {
+      specsEl.innerHTML = `
+        ${flagship.cca > 0 ? `<span>${icons.bolt({ size: 16 })} <strong class="tabular">${toPersianDigits(flagship.cca)} CCA</strong> ${t('جریان استارت سرد', 'تيار البدء البارد')}</span>` : ''}
+        <span>${icons.shield({ size: 16 })} <strong class="tabular">${toPersianDigits(flagship.warrantyMonths)} ${t('ماه', 'شهراً')}</strong> ${t('گارانتی تعویض', 'ضمان استبدال')}</span>
+        <span>${icons.recycle({ size: 16 })} <strong class="tabular">${formatPrice(flagship.scrapDiscountAmount)}</strong> ${t('تومان کسر داغی', 'تومان خصم القديمة')}</span>
+      `;
+    }
+    flagshipGallery =
+      flagship.galleryUrls && flagship.galleryUrls.length > 0
+        ? flagship.galleryUrls
+        : [resolveProductImage(flagship)];
+    if (imgEl) {
+      imgEl.src = flagshipGallery[0];
+      imgEl.alt = localizeProductName(flagship.nameFa);
+    }
+    if (anglesEl) {
+      anglesEl.innerHTML = flagshipGallery
+        .map(
+          (_, idx) => `
+          <button type="button" class="angle-btn ${idx === 0 ? 'is-active' : ''}" data-angle-idx="${idx}">
+            ${t('نمای', 'زاوية')} ${toPersianDigits(idx + 1)}
+          </button>
+        `,
+        )
+        .join('');
+    }
+  }
+
   async function loadProducts(): Promise<void> {
+    const seq = ++loadSeq;
     const s = getState();
     renderTabs();
     const grid = container.querySelector<HTMLDivElement>('#prod-grid');
@@ -155,20 +200,26 @@ export function renderProductsPage(container: HTMLElement, query: URLSearchParam
         search,
         sort,
       });
-      if (disposed) return;
+      if (disposed || seq !== loadSeq) return;
       products = res.products;
+      if (flagshipGallery.length === 0) {
+        renderFlagshipFromDb(products);
+      }
       const lead = container.querySelector<HTMLParagraphElement>('#prod-dealer-lead');
       if (lead && res.activeDealer) {
-        lead.innerHTML = `موجودی زنده از <strong>${escapeHtml(res.activeDealer.name)}</strong> (${escapeHtml(res.activeDealer.cityName)} · ${formatDistanceKm(res.activeDealer.distanceKm)}) — ${toPersianDigits(products.length)} محصول نمایش داده شد.`;
+        lead.innerHTML = t(
+          `موجودی زنده از <strong>${escapeHtml(res.activeDealer.name)}</strong> (${escapeHtml(res.activeDealer.cityName)} · ${formatDistanceKm(res.activeDealer.distanceKm)}) — ${toPersianDigits(products.length)} محصول نمایش داده شد.`,
+          `المخزون المباشر من <strong>${escapeHtml(res.activeDealer.name)}</strong> (${escapeHtml(res.activeDealer.cityName)} · ${formatDistanceKm(res.activeDealer.distanceKm)}) — تم عرض ${toPersianDigits(products.length)} منتج.`,
+        );
       }
       if (!grid) return;
       if (products.length === 0) {
         grid.innerHTML = `
           <div class="catalog-empty">
-            <p>محصولی مطابق با فیلترهای انتخاب‌شده یافت نشد.</p>
+            <p>${t('محصولی مطابق با فیلترهای انتخاب‌شده یافت نشد.', 'لم يتم العثور على منتجات مطابقة للفلاتر المختارة.')}</p>
             <button type="button" class="btn btn-secondary btn-sm" id="prod-reset">
               ${icons.refresh({ size: 14 })}
-              بازنشانی فیلترها
+              ${t('بازنشانی فیلترها', 'إعادة ضبط الفلاتر')}
             </button>
           </div>
         `;
@@ -205,14 +256,18 @@ export function renderProductsPage(container: HTMLElement, query: URLSearchParam
       void loadProducts();
       return;
     }
-    const angleBtn = t.closest<HTMLElement>('[data-angle]');
+    const angleBtn = t.closest<HTMLElement>('[data-angle-idx]');
     if (angleBtn) {
-      const img = container.querySelector<HTMLImageElement>('#prod-flagship-img')!;
-      img.style.opacity = '0.25';
-      window.setTimeout(() => {
-        img.src = getProductImage(angleBtn.dataset.angle as Product['imageVariant']);
-        img.style.opacity = '1';
-      }, 120);
+      const idx = Number(angleBtn.dataset.angleIdx);
+      const nextUrl = flagshipGallery[idx];
+      const img = container.querySelector<HTMLImageElement>('#prod-flagship-img');
+      if (img && nextUrl) {
+        img.style.opacity = '0.25';
+        window.setTimeout(() => {
+          img.src = nextUrl;
+          img.style.opacity = '1';
+        }, 120);
+      }
       container.querySelectorAll('.angle-btn').forEach((b) => b.classList.remove('is-active'));
       angleBtn.classList.add('is-active');
       return;

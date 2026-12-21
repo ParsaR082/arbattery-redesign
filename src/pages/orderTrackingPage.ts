@@ -1,5 +1,6 @@
 import { ApiError, api } from '../services/api';
-import { ORDER_STATUS_LABELS } from '../state/store';
+import { getDealerToken, getOrderStatusLabel } from '../state/store';
+import { t } from '../i18n';
 import type { OrderRecord, OrderStatus } from '../types';
 import { icons } from '../utils/icons';
 import {
@@ -12,7 +13,7 @@ import {
 import { navigateTo } from '../router';
 
 function getStatusStepIndex(status: OrderStatus): number {
-  if (status === 'PAID') return 0;
+  if (status === 'PENDING_PAYMENT' || status === 'PAID') return 0;
   if (status === 'ASSIGNED_TO_DEALER') return 1;
   if (status === 'ACCEPTED_BY_DEALER') return 2;
   if (status === 'DISPATCHED' || status === 'READY_FOR_PICKUP') return 3;
@@ -22,26 +23,26 @@ function getStatusStepIndex(status: OrderStatus): number {
 function renderOrderView(order: OrderRecord): string {
   const stepIdx = getStatusStepIndex(order.status);
   const steps = [
-    'ثبت سفارش',
-    'ارجاع به نمایندگی',
-    'تایید شعبه',
-    order.fulfillmentType === 'pickup' ? 'آماده تحویل حضوری' : 'اعزام نصاب سیار',
-    'تکمیل و گارانتی',
+    t('ثبت سفارش', 'تسجيل الطلب'),
+    t('ارجاع به نمایندگی', 'الإحالة إلى الوكيل'),
+    t('تایید شعبه', 'تأكيد الفرع'),
+    order.fulfillmentType === 'pickup' ? t('آماده تحویل حضوری', 'جاهز للاستلام') : t('اعزام نصاب سیار', 'إرسال الفني'),
+    t('تکمیل و گارانتی', 'الإتمام والضمان'),
   ];
   const links = getDealerMapLinks({ lat: order.dealerLat, lng: order.dealerLng });
 
   return `
     <div class="order-header-bar">
       <div>
-        <div class="field-label">شماره پیگیری سفارش</div>
+        <div class="field-label">${t('شماره پیگیری سفارش', 'رقم متابعة الطلب')}</div>
         <div class="receipt-code tabular" dir="ltr">${escapeHtml(order.orderNumber)}</div>
       </div>
       <div class="order-header-meta">
-        <span class="status-chip">${escapeHtml(ORDER_STATUS_LABELS[order.status])}</span>
-        <span class="tabular" style="font-size:0.84rem;color:var(--steel-gray);">تاریخ ثبت: ${escapeHtml(formatJalaliDate(order.createdAt))}</span>
+        <span class="status-chip">${escapeHtml(getOrderStatusLabel(order.status))}</span>
+        <span class="tabular" style="font-size:0.84rem;color:var(--steel-gray);">${t('تاریخ ثبت:', 'تاريخ التسجيل:')} ${escapeHtml(formatJalaliDate(order.createdAt))}</span>
         <button type="button" class="btn btn-secondary btn-sm" id="ord-refresh-btn">
           ${icons.refresh({ size: 14 })}
-          به‌روزرسانی وضعیت
+          ${t('به‌روزرسانی وضعیت', 'تحديث الحالة')}
         </button>
       </div>
     </div>
@@ -80,6 +81,17 @@ function renderOrderView(order: OrderRecord): string {
 
         <div class="form-card">
           <h2 class="sub-section-title">اطلاعات تحویل و گارانتی دیجیتال</h2>
+          ${
+            order.isVerified === false
+              ? `<form id="ord-verify-phone-form" class="dev-otp-hint" style="margin-bottom:14px;gap:10px;flex-wrap:wrap;">
+                  <span style="font-size:0.84rem;">برای نمایش کامل نام، شماره تماس و آدرس تحویل، شماره موبایل ثبت‌شده در سفارش را تایید کنید:</span>
+                  <div style="display:flex;gap:8px;width:100%;max-width:360px;">
+                    <input type="tel" id="ord-verify-phone-input" class="field-input tabular" dir="ltr" placeholder="09141234567" required />
+                    <button type="submit" class="btn btn-primary btn-sm">تایید</button>
+                  </div>
+                </form>`
+              : ''
+          }
           <dl class="ledger-rows">
             <div><dt>تحویل‌گیرنده</dt><dd>${escapeHtml(order.customerName)}</dd></div>
             <div><dt>شماره تماس</dt><dd class="tabular" dir="ltr">${escapeHtml(order.customerPhone)}</dd></div>
@@ -166,12 +178,15 @@ export function renderOrderTrackingPage(
     </section>
   `;
 
-  async function loadOrder(orderNumber: string): Promise<void> {
+  async function loadOrder(orderNumber: string, phone?: string): Promise<void> {
     const target = container.querySelector<HTMLDivElement>('#ord-result-area');
     if (!target) return;
     target.innerHTML = `<div class="page-loading">در حال دریافت اطلاعات سفارش...</div>`;
     try {
-      const res = await api.getOrder(orderNumber);
+      const res = await api.getOrder(orderNumber, {
+        phone,
+        dealerToken: getDealerToken(),
+      });
       if (disposed) return;
       target.innerHTML = renderOrderView(res.order);
     } catch (err) {
@@ -188,6 +203,12 @@ export function renderOrderTrackingPage(
 
   const onSubmit = (e: Event) => {
     const form = e.target as HTMLFormElement;
+    if (form.id === 'ord-verify-phone-form' && orderNumberParam) {
+      e.preventDefault();
+      const phone = (container.querySelector('#ord-verify-phone-input') as HTMLInputElement).value.trim();
+      if (phone) void loadOrder(orderNumberParam, phone);
+      return;
+    }
     if (form.id !== 'ord-lookup-form') return;
     e.preventDefault();
     const code = (container.querySelector('#ord-lookup-input') as HTMLInputElement).value.trim();

@@ -1,5 +1,6 @@
 import { ApiError, api } from '../services/api';
-import { ORDER_STATUS_LABELS, getDealerToken, setDealerToken } from '../state/store';
+import { getDealerToken, getOrderStatusLabel, setDealerToken } from '../state/store';
+import { t as tr } from '../i18n';
 import type { DealerDashboardPayload, OrderStatus } from '../types';
 import { icons } from '../utils/icons';
 import {
@@ -21,14 +22,17 @@ export function renderDealerPanelPage(container: HTMLElement): () => void {
       <section class="inner-page-hero">
         <div class="section-inner">
           <div class="dealer-login-shell">
-            <h1 class="section-title" style="text-align:center;">ورود به <span class="accent">پنل نمایندگان</span></h1>
+            <h1 class="section-title" style="text-align:center;">${tr('ورود به <span class="accent">پنل نمایندگان</span>', 'دخول إلى <span class="accent">لوحة الوكلاء</span>')}</h1>
             <p class="section-lead" style="text-align:center;margin:8px auto 24px;">
-              مدیریت زنده موجودی انبار شعبه و پردازش سفارش‌های ارجاع‌شده از پایگاه داده مرکزی آذر باتری.
+              ${tr(
+                'مدیریت زنده موجودی انبار شعبه و پردازش سفارش‌های ارجاع‌شده از پایگاه داده مرکزی آذر باتری.',
+                'الإدارة المباشرة لمخزون مستودع الفرع ومعالجة الطلبات المحالة من قاعدة البيانات المركزية لآذر باتري.',
+              )}
             </p>
 
             <form class="form-card" id="dlr-login-form">
               <div class="field-group">
-                <label class="field-label" for="dlr-code-input">کد نمایندگی</label>
+                <label class="field-label" for="dlr-code-input">${tr('کد نمایندگی', 'رمز الوكالة')}</label>
                 <input
                   type="text"
                   class="field-input tabular"
@@ -40,7 +44,7 @@ export function renderDealerPanelPage(container: HTMLElement): () => void {
               </div>
 
               <div class="field-group">
-                <label class="field-label" for="dlr-pin-input">رمز عبور (PIN)</label>
+                <label class="field-label" for="dlr-pin-input">${tr('رمز عبور (PIN)', 'الرمز السري (PIN)')}</label>
                 <input
                   type="password"
                   class="field-input tabular"
@@ -52,18 +56,22 @@ export function renderDealerPanelPage(container: HTMLElement): () => void {
               </div>
 
               <button type="submit" class="btn btn-primary" id="dlr-login-btn">
-                ورود به داشبورد شعبه
+                ${tr('ورود به داشبورد شعبه', 'دخول إلى لوحة الفرع')}
                 ${icons.arrowLeft({ size: 16 })}
               </button>
 
-              <div class="sample-codes-wrap">
-                <span class="field-label">حساب‌های نمونه جهت تست (رمز همه شعب: <strong class="tabular" dir="ltr">1234</strong>):</span>
-                <div class="sample-codes-row">
-                  <button type="button" class="sample-code-chip tabular" data-demo-dealer="URM-101">URM-101 (ارومیه ولیعصر)</button>
-                  <button type="button" class="sample-code-chip tabular" data-demo-dealer="URM-100">URM-100 (کارخانه ارومیه)</button>
-                  <button type="button" class="sample-code-chip tabular" data-demo-dealer="TEH-200">TEH-200 (تهران فتح)</button>
-                </div>
-              </div>
+              ${
+                import.meta.env.DEV
+                  ? `<div class="sample-codes-wrap">
+                      <span class="field-label">حساب‌های نمونه جهت تست در محیط توسعه:</span>
+                      <div class="sample-codes-row">
+                        <button type="button" class="sample-code-chip tabular" data-demo-dealer="URM-101">URM-101 (ارومیه ولیعصر)</button>
+                        <button type="button" class="sample-code-chip tabular" data-demo-dealer="URM-100">URM-100 (کارخانه ارومیه)</button>
+                        <button type="button" class="sample-code-chip tabular" data-demo-dealer="TEH-200">TEH-200 (تهران فتح)</button>
+                      </div>
+                    </div>`
+                  : ''
+              }
             </form>
           </div>
         </div>
@@ -178,7 +186,7 @@ export function renderDealerPanelPage(container: HTMLElement): () => void {
                               <a href="/orders/${encodeURIComponent(ord.orderNumber)}" class="receipt-code tabular" dir="ltr" style="font-size:0.95rem;text-decoration:none;">
                                 ${escapeHtml(ord.orderNumber)}
                               </a>
-                              <span class="status-chip">${escapeHtml(ORDER_STATUS_LABELS[ord.status])}</span>
+                              <span class="status-chip">${escapeHtml(getOrderStatusLabel(ord.status))}</span>
                             </div>
 
                             <div class="portal-order-meta">
@@ -195,13 +203,13 @@ export function renderDealerPanelPage(container: HTMLElement): () => void {
                             </div>
 
                             <div class="portal-status-actions">
-                              <button type="button" class="btn ${ord.status === 'ACCEPTED_BY_DEALER' ? 'btn-primary' : 'btn-secondary'} btn-sm" data-ord-status="ACCEPTED_BY_DEALER" data-ord-num="${escapeHtml(ord.orderNumber)}">
+                              <button type="button" class="btn ${ord.status === 'ACCEPTED_BY_DEALER' ? 'btn-primary' : 'btn-secondary'} btn-sm" data-ord-status="ACCEPTED_BY_DEALER" data-ord-num="${escapeHtml(ord.orderNumber)}" ${['ACCEPTED_BY_DEALER', 'DISPATCHED', 'READY_FOR_PICKUP', 'COMPLETED'].includes(ord.status) ? 'disabled' : ''}>
                                 تایید شعبه
                               </button>
-                              <button type="button" class="btn ${ord.status === midAction.status ? 'btn-primary' : 'btn-secondary'} btn-sm" data-ord-status="${midAction.status}" data-ord-num="${escapeHtml(ord.orderNumber)}">
+                              <button type="button" class="btn ${ord.status === midAction.status ? 'btn-primary' : 'btn-secondary'} btn-sm" data-ord-status="${midAction.status}" data-ord-num="${escapeHtml(ord.orderNumber)}" ${['DISPATCHED', 'READY_FOR_PICKUP', 'COMPLETED'].includes(ord.status) || ord.status !== 'ACCEPTED_BY_DEALER' ? 'disabled' : ''}>
                                 ${midAction.label}
                               </button>
-                              <button type="button" class="btn ${ord.status === 'COMPLETED' ? 'btn-primary' : 'btn-secondary'} btn-sm" data-ord-status="COMPLETED" data-ord-num="${escapeHtml(ord.orderNumber)}">
+                              <button type="button" class="btn ${ord.status === 'COMPLETED' ? 'btn-primary' : 'btn-secondary'} btn-sm" data-ord-status="COMPLETED" data-ord-num="${escapeHtml(ord.orderNumber)}" ${ord.status === 'COMPLETED' || !['ACCEPTED_BY_DEALER', 'DISPATCHED', 'READY_FOR_PICKUP'].includes(ord.status) ? 'disabled' : ''}>
                                 تکمیل سفارش
                               </button>
                             </div>
@@ -288,6 +296,10 @@ export function renderDealerPanelPage(container: HTMLElement): () => void {
       return;
     }
     if (t.closest('#dlr-logout-btn')) {
+      const token = getDealerToken();
+      if (token) {
+        void api.dealerLogout(token).catch(() => {});
+      }
       setDealerToken(null);
       dashboard = null;
       renderLogin();
@@ -348,7 +360,7 @@ export function renderDealerPanelPage(container: HTMLElement): () => void {
           if (idx >= 0) dashboard.orders[idx] = res.order;
           renderDashboard();
         }
-        showToast(`وضعیت سفارش ${orderNumber} به «${ORDER_STATUS_LABELS[status]}» تغییر یافت.`, 'success');
+        showToast(tr(`وضعیت سفارش ${orderNumber} به «${getOrderStatusLabel(status)}» تغییر یافت.`, `تم تحديث حالة الطلب ${orderNumber} إلى «${getOrderStatusLabel(status)}».`), 'success');
       } catch (err) {
         showToast(err instanceof ApiError ? err.message : 'تغییر وضعیت سفارش انجام نشد.', 'warning');
         statusBtn.disabled = false;
