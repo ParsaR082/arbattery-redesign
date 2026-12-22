@@ -1846,7 +1846,7 @@ function loadSiteConfigDto() {
   fail(res, 404, 'ENDPOINT_NOT_FOUND', 'آدرس API درخواستی وجود ندارد.');
 }
 
-const server = http.createServer(async (req, res) => {
+export async function handleNodeRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const url = new URL(req.url ?? '/', `http://${req.headers.host ?? `127.0.0.1:${PORT}`}`);
 
   if (url.pathname.startsWith('/api/')) {
@@ -1864,8 +1864,11 @@ const server = http.createServer(async (req, res) => {
   }
 
   serveStaticSpa(req, res, url.pathname);
-});
+}
 
-server.listen(PORT, HOST, () => {
-  console.log(`Azar Battery API running on http://${HOST}:${PORT} (DB: ${getDbPath()}, env: ${process.env.NODE_ENV || 'unset'})`);
-});
+if (!process.env.VERCEL) {
+  const server = http.createServer(handleNodeRequest);
+  server.listen(PORT, HOST, () => {
+    console.log(`Azar Battery API running on http://${HOST}:${PORT} (DB: ${getDbPath()}, env: ${process.env.NODE_ENV || 'unset'})`);
+  });
+}

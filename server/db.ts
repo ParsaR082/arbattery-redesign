@@ -3,7 +3,9 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 const DATA_DIR = path.resolve(process.cwd(), 'server', 'data');
-const DB_PATH = path.join(DATA_DIR, 'azarbattery.sqlite');
+const DB_PATH =
+  process.env.SQLITE_DB_PATH ||
+  (process.env.VERCEL ? path.join('/tmp', 'azarbattery.sqlite') : path.join(DATA_DIR, 'azarbattery.sqlite'));
 
 let instance: DatabaseSync | null = null;
 
@@ -261,7 +263,7 @@ function runMigrations(db: DatabaseSync): void {
 
 export function getDb(): DatabaseSync {
   if (instance) return instance;
-  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
   const db = new DatabaseSync(DB_PATH);
   db.exec('PRAGMA journal_mode = WAL;');
   db.exec('PRAGMA foreign_keys = ON;');
