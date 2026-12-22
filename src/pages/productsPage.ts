@@ -13,7 +13,7 @@ import {
 import { renderProductCard } from '../components/productCard';
 import { openLocationModal } from '../components/shell';
 import { showToast } from '../components/toast';
-import { localizeProductName, t } from '../i18n';
+import { isAr, localizeProductName, t } from '../i18n';
 
 export function renderProductsPage(container: HTMLElement, query: URLSearchParams): () => void {
   let disposed = false;
@@ -137,7 +137,19 @@ export function renderProductsPage(container: HTMLElement, query: URLSearchParam
     `,
       )
       .join('');
-    (container.querySelector('#prod-brand') as HTMLSelectElement).value = brand;
+    const brandSel = container.querySelector<HTMLSelectElement>('#prod-brand');
+    const cfgBrands = getState().siteConfig?.brands;
+    if (brandSel && cfgBrands && cfgBrands.length > 0 && brandSel.options.length <= 8) {
+      brandSel.innerHTML =
+        `<option value="all">${t('همه برندها', 'جميع العلامات')}</option>` +
+        cfgBrands
+          .map(
+            (b) =>
+              `<option value="${escapeHtml(b.brandEn)}">${escapeHtml(isAr() ? b.nameAr : b.nameFa)}</option>`,
+          )
+          .join('');
+    }
+    if (brandSel) brandSel.value = brand;
     (container.querySelector('#prod-amp') as HTMLSelectElement).value = ampRange;
     (container.querySelector('#prod-sort') as HTMLSelectElement).value = sort;
   }

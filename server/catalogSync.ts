@@ -523,5 +523,117 @@ export function syncOfficialCatalog(db: DatabaseSync): void {
           AND dealer_id IN (SELECT id FROM dealers WHERE is_active = 0)
       `).run(fallbackDealer.id, fallbackDealer.name);
     }
+
+    // 6. Hydrate site_settings, company_offices, holding_companies & battery_brands from seed snapshot
+    const siteConfigPath = path.join(seedDir, 'site-config.json');
+    if (fs.existsSync(siteConfigPath)) {
+      const cfg = JSON.parse(fs.readFileSync(siteConfigPath, 'utf8')) as {
+        settings: Record<string, unknown>;
+        offices: Array<{
+          id: string;
+          slug: string;
+          titleFa: string;
+          titleAr: string;
+          addressFa: string;
+          addressAr: string;
+          descriptionFa?: string;
+          descriptionAr?: string;
+          phones: string[];
+          emails: string[];
+          isPrimary: boolean;
+          sortOrder: number;
+        }>;
+        holdingCompanies: Array<{
+          id: string;
+          nameFa: string;
+          nameAr: string;
+          roleFa: string;
+          roleAr: string;
+          descFa: string;
+          descAr: string;
+          sortOrder: number;
+        }>;
+        brands: Array<{
+          id: string;
+          brandEn: string;
+          nameFa: string;
+          nameAr: string;
+          tagFa: string;
+          tagAr: string;
+          descFa: string;
+          descAr: string;
+          sortOrder: number;
+        }>;
+      };
+
+      const upsertSetting = db.prepare(`
+        INSERT OR IGNORE INTO site_settings (key, value_json, updated_at)
+        VALUES (?, ?, ?)
+      `);
+      for (const [key, value] of Object.entries(cfg.settings)) {
+        upsertSetting.run(key, JSON.stringify(value), now);
+      }
+
+      const insertOffice = db.prepare(`
+        INSERT OR IGNORE INTO company_offices (
+          id, slug, title_fa, title_ar, address_fa, address_ar,
+          description_fa, description_ar, phones_json, emails_json,
+          is_primary, sort_order
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+      for (const o of cfg.offices) {
+        insertOffice.run(
+          o.id,
+          o.slug,
+          o.titleFa,
+          o.titleAr,
+          o.addressFa,
+          o.addressAr,
+          o.descriptionFa ?? null,
+          o.descriptionAr ?? null,
+          JSON.stringify(o.phones),
+          JSON.stringify(o.emails),
+          o.isPrimary ? 1 : 0,
+          o.sortOrder,
+        );
+      }
+
+      const insertCompany = db.prepare(`
+        INSERT OR IGNORE INTO holding_companies (
+          id, name_fa, name_ar, role_fa, role_ar, desc_fa, desc_ar, sort_order
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+      for (const c of cfg.holdingCompanies) {
+        insertCompany.run(
+          c.id,
+          c.nameFa,
+          c.nameAr,
+          c.roleFa,
+          c.roleAr,
+          c.descFa,
+          c.descAr,
+          c.sortOrder,
+        );
+      }
+
+      const insertBrand = db.prepare(`
+        INSERT OR IGNORE INTO battery_brands (
+          id, brand_en, name_fa, name_ar, tag_fa, tag_ar, desc_fa, desc_ar, sort_order
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+      for (const b of cfg.brands) {
+        insertBrand.run(
+          b.id,
+          b.brandEn,
+          b.nameFa,
+          b.nameAr,
+          b.tagFa,
+          b.tagAr,
+          b.descFa,
+          b.descAr,
+          b.sortOrder,
+        );
+      }
+    }
   });
 }

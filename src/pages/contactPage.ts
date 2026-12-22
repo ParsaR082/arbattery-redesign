@@ -1,5 +1,6 @@
 import { ApiError, api } from '../services/api';
-import { getState } from '../state/store';
+import { getState, subscribe } from '../state/store';
+import type { SiteConfig } from '../types';
 import { icons } from '../utils/icons';
 import {
   escapeHtml,
@@ -8,11 +9,76 @@ import {
   toPersianDigits,
 } from '../utils/persian';
 import { showToast } from '../components/toast';
-import { t } from '../i18n';
+import { isAr, t } from '../i18n';
 
 export function renderContactPage(container: HTMLElement): () => void {
+  let disposed = false;
   const s = getState();
   const active = s.activeDealer;
+
+  function renderOffices(cfg: SiteConfig | null): string {
+    const ar = isAr();
+    const offices = cfg?.offices ?? [];
+    const socials = cfg?.settings.socialLinks ?? [];
+    const officeCards = offices
+      .map((o, idx) => {
+        const icon =
+          o.slug === 'urmia-factory'
+            ? icons.store({ size: 17 })
+            : o.slug === 'lithium-complex'
+              ? icons.bolt({ size: 17 })
+              : o.slug === 'tehran-hq'
+                ? icons.navigation({ size: 17 })
+                : icons.pin({ size: 17 });
+        return `
+          <article class="dispatch-card">
+            <h2 class="dispatch-title">${icon} ${escapeHtml(ar ? o.titleAr : o.titleFa)}</h2>
+            <p class="dispatch-addr">${escapeHtml(ar ? o.addressAr : o.addressFa)}</p>
+            ${o.descriptionFa || o.descriptionAr ? `<p class="dispatch-desc">${escapeHtml(ar ? o.descriptionAr : o.descriptionFa)}</p>` : ''}
+            ${
+              o.phones.length > 0
+                ? `<div class="dispatch-phones tabular">
+                    ${o.phones.map((ph) => `<a href="tel:${escapeHtml(ph.replace(/\D/g, ''))}">${icons.phone({ size: 14 })} ${toPersianDigits(ph)}</a>`).join('')}
+                  </div>`
+                : ''
+            }
+            ${
+              o.emails.length > 0
+                ? `<div class="dispatch-phones">
+                    ${o.emails.map((em) => `<a href="mailto:${escapeHtml(em)}" dir="ltr">${escapeHtml(em)}</a>`).join('')}
+                  </div>`
+                : ''
+            }
+            ${
+              idx === offices.length - 1 && socials.length > 0
+                ? `<div class="dispatch-phones">
+                    ${socials.map((sc) => `<a href="${escapeHtml(sc.url)}" target="_blank" rel="noopener noreferrer" dir="ltr">${escapeHtml(sc.label)}: ${escapeHtml(sc.handle)}</a>`).join('')}
+                  </div>`
+                : ''
+            }
+          </article>
+        `;
+      })
+      .join('');
+
+    const dealerCard = active
+      ? `<article class="nearest-dealer-card">
+          <div class="nearest-card-top">
+            <span class="nearest-pill">${icons.pin({ size: 13 })} ${t('نزدیک‌ترین نمایندگی فعال شما', 'أقرب وكيل نشط إليك')}</span>
+          </div>
+          <h3 class="nearest-dealer-name">${escapeHtml(active.name)}</h3>
+          <p class="nearest-dealer-address">${escapeHtml(active.address)}</p>
+          <div class="inline-cta-row" style="margin-top:4px;">
+            <a href="tel:${escapeHtml(active.phone)}" class="btn btn-primary btn-sm tabular">
+              ${icons.phone({ size: 14 })} ${toPersianDigits(active.phone)}
+            </a>
+            <a href="/dealers" class="btn btn-secondary btn-sm">${t('مسیریابی روی نقشه', 'التوجيه عبر الخريطة')}</a>
+          </div>
+        </article>`
+      : '';
+
+    return `${officeCards}${dealerCard}`;
+  }
 
   container.innerHTML = `
     <section class="inner-page-hero">
@@ -34,63 +100,8 @@ export function renderContactPage(container: HTMLElement): () => void {
         </div>
 
         <div class="contact-grid">
-          <div class="dispatch-list">
-            <article class="dispatch-card">
-              <h2 class="dispatch-title">${icons.store({ size: 17 })} ${t('کارخانه مرکزی ارومیه', 'المصنع المركزي في أورمية')}</h2>
-              <p class="dispatch-addr">${t('ارومیه، شهرک صنعتی فاز ۱، خیابان دوم، بلوک ۲۴', 'أورمية، المدينة الصناعية المرحلة 1، الشارع الثاني، بلوك 24')}</p>
-              <div class="dispatch-phones tabular">
-                <a href="tel:04432723620">${icons.phone({ size: 14 })} ${toPersianDigits('044-32723620')}</a>
-                <a href="tel:04432723222">${icons.phone({ size: 14 })} ${toPersianDigits('044-32723222')}</a>
-                <a href="tel:04432723422">${icons.phone({ size: 14 })} ${toPersianDigits('044-32723422')}</a>
-              </div>
-              <div class="dispatch-phones">
-                <a href="mailto:info@azarbattery.com" dir="ltr">info@azarbattery.com</a>
-                <a href="mailto:info@azarbattery.ir" dir="ltr">info@azarbattery.ir</a>
-                <a href="mailto:azarbattery.co@gmail.com" dir="ltr">azarbattery.co@gmail.com</a>
-              </div>
-            </article>
-
-            <article class="dispatch-card">
-              <h2 class="dispatch-title">${icons.bolt({ size: 17 })} ${t('مجتمع باتری‌های لیتیمی و سدیمی', 'مجمع بطاريات الليثيوم والصوديوم')}</h2>
-              <p class="dispatch-addr">${t('ارومیه، کیلومتر ۱۲ جاده شهید کلانتری', 'أورمية، كيلومتر 12 طريق الشهيد كلانتري')}</p>
-              <p class="dispatch-desc">${t('واحد توسعه فناوری و تولید نسل آینده باتری‌های صنعتی و ذخیره‌سازی انرژی.', 'وحدة تطوير التقنية وإنتاج الجيل القادم من البطاريات الصناعية وتخزين الطاقة.')}</p>
-            </article>
-
-            <article class="dispatch-card">
-              <h2 class="dispatch-title">${icons.navigation({ size: 17 })} ${t('دفتر مرکزی تهران', 'المكتب الرئيسي في طهران')}</h2>
-              <p class="dispatch-addr">${t('تهران، بزرگراه فتح، بعد از پل اندیشه، لاین کندرو، کیلومتر ۱۹، زیر پل شهرقدس', 'طهران، أوتوستراد فتح، بعد جسر أنديشه، المسار البطيء، كيلومتر 19، تحت جسر شهر قدس')}</p>
-              <div class="dispatch-phones tabular">
-                <a href="tel:02144994206">${icons.phone({ size: 14 })} ${toPersianDigits('021-44994206')}</a>
-              </div>
-            </article>
-
-            <article class="dispatch-card">
-              <h2 class="dispatch-title">${icons.pin({ size: 17 })} ${t('نمایندگی رسمی فروش ارومیه (مرتاض)', 'الوكيل الرسمي للمبيعات في أورمية (مرتاض)')}</h2>
-              <p class="dispatch-addr">${t('ارومیه، خیابان ولیعصر، نرسیده به باباساعی، نبش کوچه شهید پیکار', 'أورمية، شارع وليعصر، قبل باباساعي، زاوية زقاق الشهيد بيكار')}</p>
-              <div class="dispatch-phones tabular">
-                <a href="tel:04432387610">${icons.phone({ size: 14 })} ${toPersianDigits('044-32387610')}</a>
-                <a href="https://www.instagram.com/azarbattery.co/" target="_blank" rel="noopener noreferrer" dir="ltr">Instagram: @azarbattery.co</a>
-                <a href="https://www.aparat.com/azarbattery_urmia" target="_blank" rel="noopener noreferrer" dir="ltr">Aparat: azarbattery_urmia</a>
-              </div>
-            </article>
-
-            ${
-              active
-                ? `<article class="nearest-dealer-card">
-                    <div class="nearest-card-top">
-                      <span class="nearest-pill">${icons.pin({ size: 13 })} ${t('نزدیک‌ترین نمایندگی فعال شما', 'أقرب وكيل نشط إليك')}</span>
-                    </div>
-                    <h3 class="nearest-dealer-name">${escapeHtml(active.name)}</h3>
-                    <p class="nearest-dealer-address">${escapeHtml(active.address)}</p>
-                    <div class="inline-cta-row" style="margin-top:4px;">
-                      <a href="tel:${escapeHtml(active.phone)}" class="btn btn-primary btn-sm tabular">
-                        ${icons.phone({ size: 14 })} ${toPersianDigits(active.phone)}
-                      </a>
-                      <a href="/dealers" class="btn btn-secondary btn-sm">${t('مسیریابی روی نقشه', 'التوجيه عبر الخريطة')}</a>
-                    </div>
-                  </article>`
-                : ''
-            }
+          <div class="dispatch-list" id="contact-offices-list">
+            ${s.siteConfig ? renderOffices(s.siteConfig) : `<div class="page-loading">${t('در حال دریافت اطلاعات تماس از پایگاه داده...', 'جارٍ جلب بيانات الاتصال من قاعدة البيانات...')}</div>`}
           </div>
 
           <div class="form-card" id="contact-form-wrap">
@@ -214,7 +225,24 @@ export function renderContactPage(container: HTMLElement): () => void {
 
   container.addEventListener('submit', onSubmit);
 
+  const unsub = subscribe((nextState, reason) => {
+    if (reason === 'config' && nextState.siteConfig && !disposed) {
+      const listEl = container.querySelector<HTMLDivElement>('#contact-offices-list');
+      if (listEl) listEl.innerHTML = renderOffices(nextState.siteConfig);
+    }
+  });
+
+  if (!s.siteConfig) {
+    void api.getSiteConfig().then((cfg) => {
+      if (disposed) return;
+      const listEl = container.querySelector<HTMLDivElement>('#contact-offices-list');
+      if (listEl) listEl.innerHTML = renderOffices(cfg);
+    }).catch(() => {});
+  }
+
   return () => {
+    disposed = true;
+    unsub();
     container.removeEventListener('submit', onSubmit);
   };
 }

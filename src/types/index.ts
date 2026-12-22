@@ -1,3 +1,82 @@
+export interface DeliverySlotOption {
+  value: string;
+  labelFa: string;
+  labelAr: string;
+}
+
+export interface CompanyOffice {
+  id: string;
+  slug: string;
+  titleFa: string;
+  titleAr: string;
+  addressFa: string;
+  addressAr: string;
+  descriptionFa: string;
+  descriptionAr: string;
+  phones: string[];
+  emails: string[];
+  isPrimary: boolean;
+  sortOrder: number;
+}
+
+export interface HoldingCompany {
+  id: string;
+  nameFa: string;
+  nameAr: string;
+  roleFa: string;
+  roleAr: string;
+  descFa: string;
+  descAr: string;
+  sortOrder: number;
+}
+
+export interface BatteryBrandInfo {
+  id: string;
+  brandEn: string;
+  nameFa: string;
+  nameAr: string;
+  tagFa: string;
+  tagAr: string;
+  descFa: string;
+  descAr: string;
+  sortOrder: number;
+}
+
+export interface SiteConfig {
+  settings: {
+    deliveryFeeToman: number;
+    maxOnsiteRadiusKm: number;
+    defaultCoords: {
+      cityId: number;
+      provinceName: string;
+      cityName: string;
+      lat: number;
+      lng: number;
+    };
+    deliverySlots: DeliverySlotOption[];
+    companyStats: {
+      foundedYearFa: string;
+      foundedYearAr: string;
+      capacityFa: string;
+      capacityAr: string;
+      jobsFa: string;
+      jobsAr: string;
+    };
+    standards: string[];
+    socialLinks: Array<{ key: string; label: string; handle: string; url: string }>;
+    sampleWarrantyCodes: string[];
+  };
+  offices: CompanyOffice[];
+  holdingCompanies: HoldingCompany[];
+  brands: BatteryBrandInfo[];
+  liveCounts: {
+    productsCount: number;
+    activeDealersCount: number;
+    vehiclesCount: number;
+    contentCount: number;
+  };
+}
+
 export type LocationSource = 'saved' | 'ip' | 'gps' | 'manual' | 'fallback';
 export type LocationConfidence = 'high' | 'medium' | 'low';
 

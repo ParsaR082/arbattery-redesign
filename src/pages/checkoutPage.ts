@@ -22,10 +22,21 @@ import {
 import { navigateTo } from '../router';
 import { openLocationModal } from '../components/shell';
 import { showToast } from '../components/toast';
-import { localizeProductName, t } from '../i18n';
+import { isAr, localizeProductName, t } from '../i18n';
 
-const DELIVERY_FEE = 150000;
-const MAX_ONSITE_RADIUS_KM = 80;
+function getCheckoutConfig() {
+  const cfg = getState().siteConfig?.settings;
+  return {
+    deliveryFee: cfg?.deliveryFeeToman ?? 150000,
+    maxOnsiteRadiusKm: cfg?.maxOnsiteRadiusKm ?? 80,
+    deliverySlots:
+      cfg?.deliverySlots && cfg.deliverySlots.length > 0
+        ? cfg.deliverySlots
+        : [
+            { value: 'ارسال فوری (۲ تا ۳ ساعت آینده)', labelFa: 'ارسال فوری (۲ تا ۳ ساعت آینده)', labelAr: 'توصيل فوري (خلال 2 إلى 3 ساعات)' },
+          ],
+  };
+}
 
 export function renderCheckoutPage(container: HTMLElement): () => void {
   let fulfillmentType: FulfillmentType = 'onsite_install';
@@ -37,7 +48,7 @@ export function renderCheckoutPage(container: HTMLElement): () => void {
     name: '',
     phone: '',
     address: '',
-    slot: 'ارسال فوری (۲ تا ۳ ساعت آینده)',
+    slot: getCheckoutConfig().deliverySlots[0]?.value ?? '',
     notes: '',
     otp: '',
   };
@@ -61,14 +72,15 @@ export function renderCheckoutPage(container: HTMLElement): () => void {
     captureDraft();
     const s = getState();
     const active = s.activeDealer;
+    const { deliveryFee: configuredFee, maxOnsiteRadiusKm, deliverySlots } = getCheckoutConfig();
     const onsiteAvailable = Boolean(
-      active && active.supportsOnsiteInstall && active.distanceKm <= MAX_ONSITE_RADIUS_KM,
+      active && active.supportsOnsiteInstall && active.distanceKm <= maxOnsiteRadiusKm,
     );
     if (!onsiteAvailable && fulfillmentType === 'onsite_install') {
       fulfillmentType = 'pickup';
     }
     const totals = getCartTotals();
-    const deliveryFee = fulfillmentType === 'onsite_install' ? DELIVERY_FEE : 0;
+    const deliveryFee = fulfillmentType === 'onsite_install' ? configuredFee : 0;
     const grandTotal = totals.totalBeforeDelivery + deliveryFee;
 
     if (s.cart.length === 0) {
@@ -131,17 +143,20 @@ export function renderCheckoutPage(container: HTMLElement): () => void {
                 <div class="fulfillment-toggle">
                   <button type="button" class="fulfill-btn ${fulfillmentType === 'onsite_install' ? 'is-active' : ''}" data-fulfill="onsite_install" ${onsiteAvailable ? '' : 'disabled'}>
                     ${icons.wrench({ size: 15 })}
-                    ارسال و نصب سیار (${formatPrice(DELIVERY_FEE)} تومان)
+                    ${t('ارسال و نصب سیار', 'التوصيل والتركيب المتنقل')} (${formatPrice(configuredFee)} ${t('تومان', 'تومان')})
                   </button>
                   <button type="button" class="fulfill-btn ${fulfillmentType === 'pickup' ? 'is-active' : ''}" data-fulfill="pickup">
                     ${icons.store({ size: 15 })}
-                    تحویل حضوری در شعبه (رایگان)
+                    ${t('تحویل حضوری در شعبه (رایگان)', 'الاستلام من الفرع (مجاني)')}
                   </button>
                 </div>
                 ${
                   active && !onsiteAvailable
                     ? `<p style="margin:6px 0 0;font-size:0.8rem;color:#fbbf24;">
-                        فاصله شما تا ${escapeHtml(active.name)} (${formatDistanceKm(active.distanceKm)}) خارج از محدوده سرویس نصب سیار (${toPersianDigits(MAX_ONSITE_RADIUS_KM)} کیلومتر) است. تحویل حضوری فعال شد.
+                        ${t(
+                          `فاصله شما تا ${escapeHtml(active.name)} (${formatDistanceKm(active.distanceKm)}) خارج از محدوده سرویس نصب سیار (${toPersianDigits(maxOnsiteRadiusKm)} کیلومتر) است. تحویل حضوری فعال شد.`,
+                          `المسافة إلى ${escapeHtml(active.name)} (${formatDistanceKm(active.distanceKm)}) خارج نطاق خدمة التركيب المتنقل (${toPersianDigits(maxOnsiteRadiusKm)} كم). تم تفعيل الاستلام من الفرع.`,
+                        )}
                       </p>`
                     : ''
                 }
@@ -167,9 +182,11 @@ export function renderCheckoutPage(container: HTMLElement): () => void {
                       <div class="field-group">
                         <label class="field-label" for="chk-slot">بازه زمانی اعزام نصاب</label>
                         <select class="field-select" id="chk-slot">
-                          <option value="ارسال فوری (۲ تا ۳ ساعت آینده)" ${formDraft.slot === 'ارسال فوری (۲ تا ۳ ساعت آینده)' ? 'selected' : ''}>ارسال فوری (۲ تا ۳ ساعت آینده)</option>
-                          <option value="عصر امروز (۱۶:۰۰ تا ۲۰:۰۰)" ${formDraft.slot === 'عصر امروز (۱۶:۰۰ تا ۲۰:۰۰)' ? 'selected' : ''}>عصر امروز (۱۶:۰۰ تا ۲۰:۰۰)</option>
-                          <option value="فردا صبح (۰۹:۰۰ تا ۱۳:۰۰)" ${formDraft.slot === 'فردا صبح (۰۹:۰۰ تا ۱۳:۰۰)' ? 'selected' : ''}>فردا صبح (۰۹:۰۰ تا ۱۳:۰۰)</option>
+                          ${deliverySlots
+                            .map(
+                              (sl) => `<option value="${escapeHtml(sl.value)}" ${formDraft.slot === sl.value ? 'selected' : ''}>${escapeHtml(isAr() ? sl.labelAr : sl.labelFa)}</option>`,
+                            )
+                            .join('')}
                         </select>
                       </div>`
                     : ''
@@ -433,7 +450,7 @@ export function renderCheckoutPage(container: HTMLElement): () => void {
   container.addEventListener('submit', onSubmit);
 
   const unsub = subscribe((_, reason) => {
-    if (reason === 'cart' || reason === 'location' || reason === 'dealer' || reason === 'bootstrap') {
+    if (reason === 'cart' || reason === 'location' || reason === 'dealer' || reason === 'bootstrap' || reason === 'config') {
       render();
     }
   });

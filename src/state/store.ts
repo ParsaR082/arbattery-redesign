@@ -5,6 +5,7 @@ import type {
   OrderStatus,
   Product,
   RankedDealer,
+  SiteConfig,
   UserLocation,
 } from '../types';
 
@@ -23,6 +24,7 @@ export const DEFAULT_COORDS = {
 
 export interface AppState {
   ready: boolean;
+  siteConfig: SiteConfig | null;
   cities: City[];
   location: UserLocation;
   isVpnSuspected: boolean;
@@ -59,6 +61,7 @@ const initialScrap = loadJson<boolean>(SCRAP_KEY);
 
 const state: AppState = {
   ready: false,
+  siteConfig: null,
   cities: [],
   location: initialSavedLoc ?? {
     source: 'fallback',
@@ -119,8 +122,26 @@ export function setDealerToken(token: string | null): void {
 
 export async function bootstrapApp(): Promise<void> {
   try {
-    const citiesData = await api.getCities();
+    const [citiesData, cfgData] = await Promise.all([
+      api.getCities(),
+      api.getSiteConfig().catch(() => null),
+    ]);
     state.cities = citiesData.cities;
+    if (cfgData) {
+      state.siteConfig = cfgData;
+      if (!initialSavedLoc && cfgData.settings.defaultCoords) {
+        const dc = cfgData.settings.defaultCoords;
+        state.location = {
+          ...state.location,
+          cityId: dc.cityId,
+          cityName: dc.cityName,
+          provinceName: dc.provinceName,
+          lat: dc.lat,
+          lng: dc.lng,
+        };
+      }
+      emit('config');
+    }
   } catch {
     state.cities = [];
   }

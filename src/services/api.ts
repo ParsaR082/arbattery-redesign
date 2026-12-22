@@ -11,6 +11,7 @@ import type {
   Product,
   Province,
   RankedDealer,
+  SiteConfig,
   VehicleMake,
   VehicleModel,
   WarrantyRecord,
@@ -56,6 +57,8 @@ async function request<T>(
 }
 
 export const api = {
+  getSiteConfig: () => request<SiteConfig>('/api/v1/site-config'),
+
   getCities: () => request<{ provinces: Province[]; cities: City[] }>('/api/v1/cities'),
 
   resolveLocation: (simulatedIp?: string) => {

@@ -169,6 +169,50 @@ function runMigrations(db: DatabaseSync): void {
       expires_at INTEGER NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS site_settings (
+      key TEXT PRIMARY KEY,
+      value_json TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS company_offices (
+      id TEXT PRIMARY KEY,
+      slug TEXT NOT NULL UNIQUE,
+      title_fa TEXT NOT NULL,
+      title_ar TEXT NOT NULL,
+      address_fa TEXT NOT NULL,
+      address_ar TEXT NOT NULL,
+      description_fa TEXT,
+      description_ar TEXT,
+      phones_json TEXT NOT NULL,
+      emails_json TEXT NOT NULL,
+      is_primary INTEGER NOT NULL DEFAULT 0,
+      sort_order INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS holding_companies (
+      id TEXT PRIMARY KEY,
+      name_fa TEXT NOT NULL,
+      name_ar TEXT NOT NULL,
+      role_fa TEXT NOT NULL,
+      role_ar TEXT NOT NULL,
+      desc_fa TEXT NOT NULL,
+      desc_ar TEXT NOT NULL,
+      sort_order INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS battery_brands (
+      id TEXT PRIMARY KEY,
+      brand_en TEXT NOT NULL UNIQUE,
+      name_fa TEXT NOT NULL,
+      name_ar TEXT NOT NULL,
+      tag_fa TEXT NOT NULL,
+      tag_ar TEXT NOT NULL,
+      desc_fa TEXT NOT NULL,
+      desc_ar TEXT NOT NULL,
+      sort_order INTEGER NOT NULL DEFAULT 0
+    );
+
     CREATE TABLE IF NOT EXISTS contact_messages (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       tracking_code TEXT NOT NULL UNIQUE,

@@ -7,11 +7,19 @@ import {
   escapeHtml,
   formatDistanceKm,
   formatPrice,
+  normalizePersian,
   toPersianDigits,
 } from '../utils/persian';
 import { openLocationModal } from '../components/shell';
 import { showToast } from '../components/toast';
 import { localizePolarity, localizeProductName, t } from '../i18n';
+
+function formatShortMakeName(nameFa: string): string {
+  if (nameFa.includes('کشنده و سنگین')) {
+    return t('کشنده و سنگین', 'الشاحنات والثقيلة');
+  }
+  return nameFa;
+}
 
 export function renderFinderPage(container: HTMLElement, query: URLSearchParams): () => void {
   let disposed = false;
@@ -19,6 +27,7 @@ export function renderFinderPage(container: HTMLElement, query: URLSearchParams)
   let models: VehicleModel[] = [];
   let selectedMakeId = query.get('make') || '';
   let selectedModelId = query.get('model') || '';
+  let makeSearch = '';
   let usageMode: 'standard' | 'upgrade' = 'standard';
 
   container.innerHTML = `
@@ -35,7 +44,25 @@ export function renderFinderPage(container: HTMLElement, query: URLSearchParams)
           </button>
         </div>
 
-        <div class="make-chips-grid" id="finder-makes-chips"></div>
+        <div class="finder-make-panel">
+          <div class="finder-make-head">
+            <div class="finder-make-title-wrap">
+              <span class="finder-make-title">${t('انتخاب برند خودرو', 'اختر العلامة التجارية للسيارة')}</span>
+              <span class="finder-make-count tabular" id="finder-make-stats"></span>
+            </div>
+            <div class="city-search-wrap finder-make-search">
+              ${icons.search({ size: 15 })}
+              <input
+                type="text"
+                class="city-search-input"
+                id="fp-make-search"
+                placeholder="${t('جستجوی برند یا مدل خودرو...', 'ابحث عن العلامة أو الطراز...')}"
+                autocomplete="off"
+              />
+            </div>
+          </div>
+          <div class="make-chips-grid" id="finder-makes-chips"></div>
+        </div>
 
         <div class="finder-shell" style="margin-top:24px;">
           <div class="finder-controls">
@@ -89,16 +116,42 @@ export function renderFinderPage(container: HTMLElement, query: URLSearchParams)
       modelsForMake.find((m) => m.id === selectedModelId) ?? modelsForMake[0];
     selectedModelId = activeModel.id;
 
-    container.querySelector<HTMLDivElement>('#finder-makes-chips')!.innerHTML = makes
-      .map(
-        (m) => `
-      <button type="button" class="make-chip ${m.id === selectedMakeId ? 'is-active' : ''}" data-pick-make="${escapeHtml(m.id)}">
-        ${icons.car({ size: 15 })}
-        <span>${escapeHtml(m.nameFa)}</span>
-      </button>
-    `,
-      )
-      .join('');
+    const statsEl = container.querySelector<HTMLSpanElement>('#finder-make-stats');
+    if (statsEl) {
+      statsEl.textContent = t(
+        `${toPersianDigits(makes.length)} برند · ${toPersianDigits(models.length)} مدل خودرو`,
+        `${toPersianDigits(makes.length)} علامة · ${toPersianDigits(models.length)} طراز`,
+      );
+    }
+
+    const q = normalizePersian(makeSearch);
+    const filteredMakes = q
+      ? makes.filter(
+          (mk) =>
+            normalizePersian(mk.nameFa).includes(q) ||
+            models.some((md) => md.makeId === mk.id && normalizePersian(md.nameFa).includes(q)),
+        )
+      : makes;
+
+    const chipsEl = container.querySelector<HTMLDivElement>('#finder-makes-chips')!;
+    if (filteredMakes.length === 0) {
+      chipsEl.innerHTML = `<div class="make-empty-note">${t('برند یا مدلی مطابق جستجوی شما یافت نشد.', 'لم يتم العثور على علامة أو طراز مطابق لبحثك.')}</div>`;
+    } else {
+      chipsEl.innerHTML = filteredMakes
+        .map((m) => {
+          const count = models.filter((md) => md.makeId === m.id).length;
+          return `
+            <button type="button" class="make-chip ${m.id === selectedMakeId ? 'is-active' : ''}" data-pick-make="${escapeHtml(m.id)}" title="${escapeHtml(m.nameFa)}">
+              <span class="make-chip-main">
+                ${icons.car({ size: 15 })}
+                <span class="make-chip-name">${escapeHtml(formatShortMakeName(m.nameFa))}</span>
+              </span>
+              <span class="make-chip-count tabular">${toPersianDigits(count)}</span>
+            </button>
+          `;
+        })
+        .join('');
+    }
 
     const modelSel = container.querySelector<HTMLSelectElement>('#fp-model')!;
     modelSel.innerHTML = modelsForMake
@@ -269,8 +322,24 @@ export function renderFinderPage(container: HTMLElement, query: URLSearchParams)
     }
   };
 
+  const onInput = (e: Event) => {
+    const tEl = e.target as HTMLElement;
+    if (tEl.id !== 'fp-make-search') return;
+    makeSearch = (tEl as HTMLInputElement).value;
+    const q = normalizePersian(makeSearch);
+    if (q) {
+      const matchedModel = models.find((md) => normalizePersian(md.nameFa).includes(q));
+      if (matchedModel) {
+        selectedMakeId = matchedModel.makeId;
+        selectedModelId = matchedModel.id;
+      }
+    }
+    renderUI();
+  };
+
   container.addEventListener('click', onClick);
   container.addEventListener('change', onChange);
+  container.addEventListener('input', onInput);
 
   const unsub = subscribe((_, reason) => {
     if (reason === 'location' || reason === 'dealer' || reason === 'bootstrap') {
@@ -285,5 +354,6 @@ export function renderFinderPage(container: HTMLElement, query: URLSearchParams)
     unsub();
     container.removeEventListener('click', onClick);
     container.removeEventListener('change', onChange);
+    container.removeEventListener('input', onInput);
   };
 }

@@ -20,7 +20,7 @@ import {
 } from '../state/store';
 import { navigateTo } from '../router';
 import { showToast } from './toast';
-import { renderLangSwitcher, setLang, t } from '../i18n';
+import { isAr, renderLangSwitcher, setLang, t } from '../i18n';
 import type { Lang } from '../i18n';
 
 export const NAV_LINKS = [
@@ -150,14 +150,8 @@ export function renderSiteFooter(): string {
 
           <div>
             <h3 class="footer-heading">${t('خانواده برندها', 'عائلة العلامات التجارية')}</h3>
-            <div class="footer-links">
-              <a href="/products?brand=TURBOmax">${t('توربومکس', 'توربومكس')} <span class="footer-en-tag" dir="ltr">TURBOmax</span></a>
-              <a href="/products?brand=Azar">${t('آذر', 'آذر')} <span class="footer-en-tag" dir="ltr">Azar</span></a>
-              <a href="/products?brand=Sulifan">${t('سولیفان', 'سوليفان')} <span class="footer-en-tag" dir="ltr">Sulifan</span></a>
-              <a href="/products?brand=Yak">${t('یاک', 'ياك')} <span class="footer-en-tag" dir="ltr">Yak</span></a>
-              <a href="/products?brand=Vigor">${t('ویگور', 'فيغور')} <span class="footer-en-tag" dir="ltr">Vigor</span></a>
-              <a href="/products?brand=Zeus">${t('زئوس', 'زيوس')} <span class="footer-en-tag" dir="ltr">Zeus</span></a>
-              <a href="/products?brand=Filtron">${t('فیلترون', 'فيلترون')} <span class="footer-en-tag" dir="ltr">Filtron</span></a>
+            <div class="footer-links" id="footer-brands-list">
+              <a href="/products">${t('مشاهده همه برندها', 'عرض جميع العلامات')}</a>
             </div>
           </div>
 
@@ -174,31 +168,7 @@ export function renderSiteFooter(): string {
 
           <div>
             <h3 class="footer-heading">${t('دفاتر رسمی و کارخانه', 'المكاتب الرسمية والمصنع')}</h3>
-            <div class="footer-offices">
-              <p class="footer-dealer-addr">
-                <strong>${t('کارخانه ارومیه:', 'مصنع أورمية:')}</strong> ${t('شهرک صنعتی فاز ۱، خیابان دوم، بلوک ۲۴', 'المدينة الصناعية المرحلة 1، الشارع الثاني، بلوك 24')}
-              </p>
-              <div class="footer-phone-list tabular">
-                <a href="tel:04432723620">${icons.phone({ size: 13 })} ${toPersianDigits('044-32723620')}</a>
-                <a href="tel:04432723222">${icons.phone({ size: 13 })} ${toPersianDigits('044-32723222')}</a>
-                <a href="tel:04432723422">${icons.phone({ size: 13 })} ${toPersianDigits('044-32723422')}</a>
-              </div>
-              <p class="footer-dealer-addr" style="margin-top:10px;">
-                <strong>${t('مجتمع لیتیمی و سدیمی:', 'مجمع الليثيوم والصوديوم:')}</strong> ${t('ارومیه، کیلومتر ۱۲ جاده شهید کلانتری', 'أورمية، كيلومتر 12 طريق الشهيد كلانتري')}
-              </p>
-              <p class="footer-dealer-addr">
-                <strong>${t('دفتر تهران:', 'مكتب طهران:')}</strong> ${t('بزرگراه فتح، کیلومتر ۱۹، زیر پل شهرقدس', 'أوتوستراد فتح، كيلومتر 19، تحت جسر شهر قدس')}
-              </p>
-              <div class="footer-phone-list tabular">
-                <a href="tel:02144994206">${icons.phone({ size: 13 })} ${toPersianDigits('021-44994206')}</a>
-                <a href="mailto:info@azarbattery.com" dir="ltr">info@azarbattery.com</a>
-                <a href="mailto:azarbattery.co@gmail.com" dir="ltr">azarbattery.co@gmail.com</a>
-              </div>
-              <div class="footer-phone-list" style="margin-top:6px;">
-                <a href="https://www.instagram.com/azarbattery.co/" target="_blank" rel="noopener noreferrer" dir="ltr">Instagram</a>
-                <a href="https://www.aparat.com/azarbattery_urmia" target="_blank" rel="noopener noreferrer" dir="ltr">Aparat</a>
-              </div>
-            </div>
+            <div class="footer-offices" id="footer-offices-slot"></div>
           </div>
 
           <div class="footer-dealer-col">
@@ -208,13 +178,7 @@ export function renderSiteFooter(): string {
         </div>
 
         <div class="footer-standards-row" aria-label="${t('استانداردها و گواهی‌های کیفی', 'المعايير وشهادات الجودة')}">
-          <div class="footer-standards-list">
-            <span class="footer-std-pill" dir="ltr">ISO 9001:2015</span>
-            <span class="footer-std-pill" dir="ltr">IATF 16949</span>
-            <span class="footer-std-pill" dir="ltr">ISIRI</span>
-            <span class="footer-std-pill" dir="ltr">IQNet</span>
-            <span class="footer-std-pill" dir="ltr">CSQ AUTO</span>
-          </div>
+          <div class="footer-standards-list" id="footer-standards-list"></div>
           <span class="footer-oem-note">${t('تأمین‌کننده رسمی خطوط تولید ایران‌خودرو، سایپا و گروه صنعتی ماموت', 'المورد الرسمي لخطوط إنتاج إيران خودرو وسايبا ومجموعة ماموت الصناعية')}</span>
         </div>
 
@@ -236,25 +200,48 @@ export function renderSiteFooter(): string {
 export function renderGlobalOverlays(): string {
   return `
     <div class="mobile-drawer" id="mobile-drawer" aria-hidden="true">
-      <nav class="mobile-drawer-list" aria-label="${t('منوی موبایل', 'قائمة الجوال')}">
-        <div style="padding:4px 0 12px;">${renderLangSwitcher()}</div>
-        ${NAV_LINKS.map(
-          (l) => `
-          <a href="${l.href}" class="mobile-nav-link" data-drawer-close>
-            <span>${t(l.label, l.ar)}</span>
-            <span class="mobile-nav-link-arrow" aria-hidden="true">${icons.arrowLeft({ size: 18 })}</span>
+      <div class="mobile-drawer-inner">
+        <div class="mobile-drawer-top">
+          ${renderLangSwitcher('lang-switcher mobile-lang-switcher')}
+          <button type="button" class="mobile-drawer-city" data-open-location data-drawer-close>
+            <span class="header-location-dot" data-loc-dot></span>
+            <span data-loc-city>${escapeHtml(getState().location.cityName)}</span>
+            <span class="mobile-city-change">${t('تغییر شهر', 'تغيير المدينة')}</span>
+          </button>
+        </div>
+
+        <nav class="mobile-drawer-list" aria-label="${t('منوی موبایل', 'قائمة الجوال')}">
+          ${NAV_LINKS.map(
+            (l, idx) => `
+            <a href="${l.href}" class="mobile-nav-link" data-drawer-close data-mobile-nav="${l.href}" style="--nav-i:${idx}">
+              <span class="mobile-nav-label">${t(l.label, l.ar)}</span>
+              <span class="mobile-nav-link-arrow" aria-hidden="true">${icons.arrowLeft({ size: 16 })}</span>
+            </a>
+          `,
+          ).join('')}
+        </nav>
+
+        <div class="mobile-drawer-footer">
+          <div class="mobile-drawer-utils">
+            <a href="/orders" class="mobile-util-link" data-drawer-close data-mobile-nav="/orders">
+              ${icons.store({ size: 15 })}
+              <span>${t('پیگیری سفارش', 'تتبع الطلب')}</span>
+            </a>
+            <a href="/dealer-panel" class="mobile-util-link" data-drawer-close data-mobile-nav="/dealer-panel">
+              ${icons.shield({ size: 15 })}
+              <span>${t('پنل نمایندگان', 'لوحة الوكلاء')}</span>
+            </a>
+          </div>
+          <a href="/finder" class="btn btn-primary mobile-drawer-cta" data-drawer-close>
+            ${icons.car({ size: 16 })}
+            ${t('پیدا کردن باتری مناسب خودرو', 'البحث عن البطارية المناسبة لسيارتك')}
           </a>
-        `,
-        ).join('')}
-        <a href="/orders" class="mobile-nav-link" data-drawer-close>
-          <span>${t('پیگیری سفارش', 'تتبع الطلب')}</span>
-          <span class="mobile-nav-link-arrow" aria-hidden="true">${icons.arrowLeft({ size: 18 })}</span>
-        </a>
-        <a href="/dealer-panel" class="mobile-nav-link" data-drawer-close>
-          <span>${t('پنل نمایندگان', 'لوحة الوكلاء')}</span>
-          <span class="mobile-nav-link-arrow" aria-hidden="true">${icons.arrowLeft({ size: 18 })}</span>
-        </a>
-      </nav>
+          <a href="tel:04432723620" class="mobile-drawer-phone tabular">
+            ${icons.phone({ size: 14 })}
+            <span>${t('پشتیبانی و کارخانه:', 'الدعم والمصنع:')} ${toPersianDigits('044-32723620')}</span>
+          </a>
+        </div>
+      </div>
     </div>
 
     <div
@@ -365,6 +352,73 @@ export function syncShellChrome(): void {
     el.textContent = toPersianDigits(totals.itemCount);
     el.classList.toggle('has-items', totals.itemCount > 0);
   });
+
+  const currentPath = window.location.pathname.replace(/\/+$/, '') || '/';
+  document.querySelectorAll<HTMLAnchorElement>('[data-mobile-nav]').forEach((el) => {
+    const href = el.dataset.mobileNav ?? '';
+    const isActive =
+      currentPath === href || (href !== '/' && currentPath.startsWith(`${href}/`));
+    el.classList.toggle('is-active', isActive);
+  });
+
+  const cfg = s.siteConfig;
+  if (cfg) {
+    const ar = isAr();
+    const brandsSlot = document.querySelector<HTMLDivElement>('#footer-brands-list');
+    if (brandsSlot) {
+      brandsSlot.innerHTML = cfg.brands
+        .map(
+          (b) =>
+            `<a href="/products?brand=${encodeURIComponent(b.brandEn)}">${escapeHtml(ar ? b.nameAr : b.nameFa)} <span class="footer-en-tag" dir="ltr">${escapeHtml(b.brandEn)}</span></a>`,
+        )
+        .join('');
+    }
+    const officesSlot = document.querySelector<HTMLDivElement>('#footer-offices-slot');
+    if (officesSlot) {
+      const socials = cfg.settings.socialLinks;
+      officesSlot.innerHTML =
+        cfg.offices
+          .slice(0, 3)
+          .map(
+            (o, idx) => `
+            <p class="footer-dealer-addr" ${idx > 0 ? 'style="margin-top:10px;"' : ''}>
+              <strong>${escapeHtml(ar ? o.titleAr : o.titleFa)}:</strong> ${escapeHtml(ar ? o.addressAr : o.addressFa)}
+            </p>
+            ${
+              o.phones.length > 0 || o.emails.length > 0
+                ? `<div class="footer-phone-list tabular">
+                    ${o.phones.map((ph) => `<a href="tel:${escapeHtml(ph.replace(/\D/g, ''))}">${icons.phone({ size: 13 })} ${toPersianDigits(ph)}</a>`).join('')}
+                    ${idx === 0 ? o.emails.slice(0, 2).map((em) => `<a href="mailto:${escapeHtml(em)}" dir="ltr">${escapeHtml(em)}</a>`).join('') : ''}
+                  </div>`
+                : ''
+            }
+          `,
+          )
+          .join('') +
+        (socials.length > 0
+          ? `<div class="footer-phone-list" style="margin-top:6px;">
+              ${socials.map((sc) => `<a href="${escapeHtml(sc.url)}" target="_blank" rel="noopener noreferrer" dir="ltr">${escapeHtml(sc.label)}</a>`).join('')}
+            </div>`
+          : '');
+    }
+    const stdSlot = document.querySelector<HTMLDivElement>('#footer-standards-list');
+    if (stdSlot) {
+      stdSlot.innerHTML = cfg.settings.standards
+        .map((st) => `<span class="footer-std-pill" dir="ltr">${escapeHtml(st)}</span>`)
+        .join('');
+    }
+    const primaryPhone = cfg.offices.find((o) => o.isPrimary)?.phones[0];
+    if (primaryPhone) {
+      const mobPhone = document.querySelector<HTMLAnchorElement>('.mobile-drawer-phone');
+      if (mobPhone) {
+        mobPhone.href = `tel:${primaryPhone.replace(/\D/g, '')}`;
+        const span = mobPhone.querySelector('span');
+        if (span) {
+          span.textContent = `${t('پشتیبانی و کارخانه:', 'الدعم والمصنع:')} ${toPersianDigits(primaryPhone)}`;
+        }
+      }
+    }
+  }
 
   const footerSlot = document.querySelector<HTMLDivElement>('#footer-dealer-slot');
   if (footerSlot && active) {
@@ -508,9 +562,11 @@ export function setMobileMenuOpen(open: boolean): void {
   document.querySelectorAll<HTMLButtonElement>('[data-toggle-menu]').forEach((btn) => {
     btn.setAttribute('aria-expanded', String(open));
   });
+  document.body.classList.toggle('has-mobile-menu', open);
   if (drawer) {
     drawer.setAttribute('aria-hidden', String(!open));
     drawer.classList.toggle('is-open', open);
+    if (open) drawer.scrollTop = 0;
   }
 }
 

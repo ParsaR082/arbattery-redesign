@@ -119,11 +119,13 @@ export function renderWarrantyPage(container: HTMLElement, query: URLSearchParam
             </button>
 
             <div class="sample-codes-wrap">
-              <span class="field-label">کدهای نمونه برای تست سریع:</span>
-              <div class="sample-codes-row">
-                <button type="button" class="sample-code-chip tabular" data-sample-war="AZW-1405-1001">AZW-1405-1001</button>
-                <button type="button" class="sample-code-chip tabular" data-sample-war="AZW-1405-1002">AZW-1405-1002</button>
-                <button type="button" class="sample-code-chip tabular" data-sample-war="AZW-1405-1003">AZW-1405-1003</button>
+              <span class="field-label">${t('کدهای نمونه برای تست سریع:', 'رموز تجريبية للاختبار السريع:')}</span>
+              <div class="sample-codes-row" id="war-sample-codes">
+                ${(getState().siteConfig?.settings.sampleWarrantyCodes ?? [])
+                  .map(
+                    (code) => `<button type="button" class="sample-code-chip tabular" data-sample-war="${escapeHtml(code)}">${escapeHtml(code)}</button>`,
+                  )
+                  .join('')}
               </div>
             </div>
           </form>

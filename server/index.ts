@@ -508,6 +508,128 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
   const method = req.method ?? 'GET';
   const pathname = url.pathname;
 
+function getSiteSetting<T>(key: string, fallback: T): T {
+  try {
+    const row = db
+      .prepare('SELECT value_json FROM site_settings WHERE key = ?')
+      .get(key) as { value_json: string } | undefined;
+    if (!row) return fallback;
+    return JSON.parse(row.value_json) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function loadSiteConfigDto() {
+  const settingsRows = db
+    .prepare('SELECT key, value_json FROM site_settings')
+    .all() as Array<{ key: string; value_json: string }>;
+  const settingsMap: Record<string, unknown> = {};
+  for (const r of settingsRows) {
+    try {
+      settingsMap[r.key] = JSON.parse(r.value_json);
+    } catch {
+      settingsMap[r.key] = null;
+    }
+  }
+
+  const officeRows = db
+    .prepare('SELECT * FROM company_offices ORDER BY sort_order ASC')
+    .all() as Array<Record<string, unknown>>;
+  const offices = officeRows.map((o) => ({
+    id: String(o.id),
+    slug: String(o.slug),
+    titleFa: String(o.title_fa),
+    titleAr: String(o.title_ar),
+    addressFa: String(o.address_fa),
+    addressAr: String(o.address_ar),
+    descriptionFa: o.description_fa ? String(o.description_fa) : '',
+    descriptionAr: o.description_ar ? String(o.description_ar) : '',
+    phones: (() => {
+      try { return JSON.parse(String(o.phones_json)) as string[]; } catch { return []; }
+    })(),
+    emails: (() => {
+      try { return JSON.parse(String(o.emails_json)) as string[]; } catch { return []; }
+    })(),
+    isPrimary: Boolean(o.is_primary),
+    sortOrder: Number(o.sort_order),
+  }));
+
+  const holdingCompanies = (
+    db.prepare('SELECT * FROM holding_companies ORDER BY sort_order ASC').all() as Array<Record<string, unknown>>
+  ).map((c) => ({
+    id: String(c.id),
+    nameFa: String(c.name_fa),
+    nameAr: String(c.name_ar),
+    roleFa: String(c.role_fa),
+    roleAr: String(c.role_ar),
+    descFa: String(c.desc_fa),
+    descAr: String(c.desc_ar),
+    sortOrder: Number(c.sort_order),
+  }));
+
+  const brands = (
+    db.prepare('SELECT * FROM battery_brands ORDER BY sort_order ASC').all() as Array<Record<string, unknown>>
+  ).map((b) => ({
+    id: String(b.id),
+    brandEn: String(b.brand_en),
+    nameFa: String(b.name_fa),
+    nameAr: String(b.name_ar),
+    tagFa: String(b.tag_fa),
+    tagAr: String(b.tag_ar),
+    descFa: String(b.desc_fa),
+    descAr: String(b.desc_ar),
+    sortOrder: Number(b.sort_order),
+  }));
+
+  const liveCounts = db
+    .prepare(
+      `SELECT
+         (SELECT COUNT(*) FROM products) AS productsCount,
+         (SELECT COUNT(*) FROM dealers WHERE is_active = 1) AS activeDealersCount,
+         (SELECT COUNT(*) FROM vehicle_models) AS vehiclesCount,
+         (SELECT COUNT(*) FROM content_posts) AS contentCount`,
+    )
+    .get() as {
+      productsCount: number;
+      activeDealersCount: number;
+      vehiclesCount: number;
+      contentCount: number;
+    };
+
+  return {
+    settings: {
+      deliveryFeeToman: Number(settingsMap.delivery_fee_toman ?? 150000),
+      maxOnsiteRadiusKm: Number(settingsMap.max_onsite_radius_km ?? MAX_ONSITE_RADIUS_KM),
+      defaultCoords: settingsMap.default_coords ?? {
+        cityId: 41,
+        provinceName: 'آذربایجان غربی',
+        cityName: 'ارومیه',
+        lat: 37.5527,
+        lng: 45.0761,
+      },
+      deliverySlots: Array.isArray(settingsMap.delivery_slots) ? settingsMap.delivery_slots : [],
+      companyStats: settingsMap.company_stats ?? {
+        foundedYearFa: '۱۳۷۸',
+        foundedYearAr: '1999',
+        capacityFa: '۱٫۵+ میلیون',
+        capacityAr: '+1.5 مليون',
+        jobsFa: '۱٬۰۰۰+',
+        jobsAr: '+1,000',
+      },
+      standards: Array.isArray(settingsMap.standards) ? settingsMap.standards : [],
+      socialLinks: Array.isArray(settingsMap.social_links) ? settingsMap.social_links : [],
+      sampleWarrantyCodes: Array.isArray(settingsMap.sample_warranty_codes)
+        ? settingsMap.sample_warranty_codes
+        : [],
+    },
+    offices,
+    holdingCompanies,
+    brands,
+    liveCounts,
+  };
+}
+
   // 1. Health
   if (method === 'GET' && pathname === '/api/v1/health') {
     const counts = db
@@ -521,6 +643,12 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
       )
       .get();
     ok(res, { status: 'healthy', engine: 'node:sqlite (WAL)', dbPath: path.basename(getDbPath()), counts });
+    return;
+  }
+
+  // 1b. Site Configuration, Offices, Holding Companies, Brands & Settings (DB-driven)
+  if (method === 'GET' && pathname === '/api/v1/site-config') {
+    ok(res, loadSiteConfigDto());
     return;
   }
 
@@ -993,8 +1121,9 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
           );
         }
         if (userLat !== null && userLng !== null) {
+          const maxRadiusKm = getSiteSetting<number>('max_onsite_radius_km', MAX_ONSITE_RADIUS_KM);
           const distKm = calculateDistanceKm(userLat, userLng, dealer.lat, dealer.lng);
-          if (distKm > MAX_ONSITE_RADIUS_KM) {
+          if (distKm > maxRadiusKm) {
             throw new HttpError(
               400,
               'OUT_OF_ONSITE_RADIUS',
@@ -1064,7 +1193,8 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL): P
         });
       }
 
-      const deliveryFee = fulfillmentType === 'onsite_install' ? 150000 : 0;
+      const configuredDeliveryFee = getSiteSetting<number>('delivery_fee_toman', 150000);
+      const deliveryFee = fulfillmentType === 'onsite_install' ? configuredDeliveryFee : 0;
       const totalAmount = Math.max(0, subtotal - scrapDiscount) + deliveryFee;
       const nowIso = new Date().toISOString();
       const rand = crypto.randomInt(100000, 999999);
